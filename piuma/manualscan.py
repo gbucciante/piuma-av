@@ -47,6 +47,7 @@ def list_drives() -> list[tuple[str, str]]:
 def _windows_drives() -> list[tuple[str, str]]:
     import ctypes
     k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    k32.SetErrorMode(0x0001 | 0x8000)   # niente finestre "inserire un disco" sui lettori vuoti
     mask = k32.GetLogicalDrives()
     out = []
     for i, letter in enumerate(string.ascii_uppercase):
@@ -54,12 +55,15 @@ def _windows_drives() -> list[tuple[str, str]]:
             continue
         root = f"{letter}:\\"
         kind = k32.GetDriveTypeW(root)
-        if kind not in _DRIVE_TYPES or kind == 5 and not os.path.exists(root):
-            continue                       # lettore CD vuoto o unita' sconosciuta
+        if kind not in _DRIVE_TYPES:
+            continue
         name = ctypes.create_unicode_buffer(261)
-        label = ""
         if k32.GetVolumeInformationW(root, name, 261, None, None, None, None, 0):
             label = name.value
+        elif kind in (2, 5):
+            continue                       # lettore di schede o CD senza supporto inserito
+        else:
+            label = ""
         desc = _DRIVE_TYPES[kind] + (f" \"{label}\"" if label else "")
         out.append((root, f"{root}  {desc}"))
     return out
