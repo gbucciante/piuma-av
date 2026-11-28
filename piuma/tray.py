@@ -47,10 +47,40 @@ def run_tray(cfg: Config) -> int:
     def bg(fn):
         return lambda icon, item: threading.Thread(target=fn, daemon=True).start()
 
-    def quick_scan():
-        notify("PiumaAV", "Scansione rapida avviata")
-        rep = svc.scanner.scan_paths(cfg.quick_scan_paths, source="rapida")
-        notify("PiumaAV", f"Scansione completata: {rep.scanned} file, {len(rep.threats)} minacce")
+    from .manualscan import ManualScans, list_drives, pick_folder
+
+    def scans_changed():
+        if icon_ref:
+            refresh(icon_ref[0])
+
+    scans = ManualScans(cfg, lambda: svc.engine, on_change=scans_changed)
+
+    def scan_action(kind, paths=None, label=""):
+        return lambda icon, item: scans.start(kind, paths, label)
+
+    def scan_folder(icon, item):
+        def run():
+            path = pick_folder()
+            if path:
+                scans.start("files", [path], f"cartella {path}")
+        threading.Thread(target=run, daemon=True).start()
+
+    def drive_items():
+        try:
+            drives = list_drives()
+        except Exception:  # noqa: BLE001
+            log.exception("elenco dischi non disponibile")
+            drives = []
+        if not drives:
+            yield pystray.MenuItem("Nessun disco trovato", None, enabled=False)
+        for root, desc in drives:
+            yield pystray.MenuItem(desc, scan_action("files", [root], f"disco {root}"))
+
+    def toggle_report_only(icon, item):
+        scans.report_only = not scans.report_only
+        icon.update_menu()
+
+    not_running = lambda item: not scans.running
 
     def update_now():
         from .feeds import update_all
@@ -98,8 +128,9 @@ def run_tray(cfg: Config) -> int:
 
     def _title(stato):
         # suggerimento al passaggio del mouse (Windows lo tronca a 127 caratteri)
+        extra = f"\n{scans.status_text()}" if scans.running else ""
         return (f"PiumaAV {__version__} - {stato}\n"
-                f"Firme aggiornate: {format_when(last_update(cfg))}")[:127]
+                f"Firme aggiornate: {format_when(last_update(cfg))}{extra}")[:127]
 
     def refresh(icon):
         paused = pz.is_paused(cfg.data_dir)
@@ -113,11 +144,20 @@ def run_tray(cfg: Config) -> int:
             notify("PiumaAV", "Protezione attiva. Se non vedi lo scudo, cercalo sotto la freccia ^ "
                               "vicino all'orologio (icone nascoste).")
         last = None
+        drives = None
         while not svc.stop_event.wait(5):      # aggiorna icona allo scadere della pausa
             now = pz.is_paused(cfg.data_dir)
             if now != last:
                 refresh(icon)
                 last = now
+            try:                               # chiavetta collegata/tolta: rifai l'elenco dei dischi
+                cur = list_drives()
+            except Exception:  # noqa: BLE001
+                cur = drives
+            if cur != drives:
+                if drives is not None:
+                    icon.update_menu()
+                drives = cur
 
     def is_paused_item(item):
         return pz.is_paused(cfg.data_dir)
@@ -158,7 +198,26 @@ def run_tray(cfg: Config) -> int:
         )),
         pystray.MenuItem("Riattiva ora", resume_now, visible=is_paused_item),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Scansione rapida", bg(quick_scan)),
+        pystray.MenuItem(lambda item: scans.status_text(), None, enabled=False,
+                         visible=lambda item: scans.running),
+        pystray.MenuItem("Interrompi la scansione", lambda i, it: scans.stop(),
+                         visible=lambda item: scans.running),
+        pystray.MenuItem("Scansione rapida", scan_action("files", cfg.quick_scan_paths, "scansione rapida"),
+                         enabled=not_running),
+        pystray.MenuItem("Scansiona", pystray.Menu(
+            pystray.MenuItem("Scansione rapida (cartelle a rischio)",
+                             scan_action("files", cfg.quick_scan_paths, "scansione rapida")),
+            pystray.MenuItem("Un disco intero", pystray.Menu(drive_items)),
+            pystray.MenuItem("Una cartella a scelta...", scan_folder),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Programmi aperti (processi)",
+                             scan_action("processes", label="controllo dei programmi aperti")),
+            pystray.MenuItem("Programmi aperti e memoria (piu' lenta)",
+                             scan_action("memory", label="controllo di programmi aperti e memoria")),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Solo segnalazione (non spostare nulla in quarantena)", toggle_report_only,
+                             checked=lambda item: scans.report_only),
+        ), enabled=not_running),
         pystray.MenuItem("Aggiorna firme ora", bg(update_now)),
         pystray.MenuItem("Modalita' leggera (senza ClamAV, ~1 GB RAM in meno)", toggle_mode,
                          checked=lambda item: cfg.mode == "leggera"),
