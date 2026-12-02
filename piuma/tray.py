@@ -205,6 +205,60 @@ def run_tray(cfg: Config) -> int:
         for p in blocked[-15:]:
             yield pystray.MenuItem(f"Consenti {os.path.basename(p)}", allow(p))
 
+    from . import exclusions as ex
+
+    def exclude_pick(kind):
+        def action(icon, item):
+            def run():
+                if kind == "folder":
+                    path = pick_folder("PiumaAV - scegli la cartella da non controllare")
+                else:
+                    path = ex.pick_file()
+                if not path:
+                    return
+                risk = ex.risky_reason(path)
+                msg = (f"PiumaAV smettera' di controllare:\n{path}\n\n"
+                       "Eventuali virus li' dentro non verranno trovati. Continuare?")
+                if risk:
+                    msg = f"ATTENZIONE: {risk}.\n\n" + msg
+                if not pz.confirm(msg, yes="Escludi"):
+                    return
+                try:
+                    added = ex.add_exclusion(cfg.data_dir, path)
+                except OSError as exc:
+                    log.error("esclusione non salvata: %s", exc)
+                    notify("PiumaAV", "Esclusione non salvata: servono i permessi di amministratore")
+                    return
+                notify("PiumaAV", f"Non verra' piu' controllato: {path}" if added else f"Gia' escluso: {path}")
+                icon.update_menu()
+            threading.Thread(target=run, daemon=True).start()
+        return action
+
+    def exclusion_items():
+        yield pystray.MenuItem("Escludi una cartella...", exclude_pick("folder"))
+        yield pystray.MenuItem("Escludi un file...", exclude_pick("file"))
+        yield pystray.Menu.SEPARATOR
+        mine = ex.read_exclusions(cfg.data_dir)
+        if not mine and not cfg.exclude:
+            yield pystray.MenuItem("Nessuna esclusione", None, enabled=False)
+
+        def remove(path):
+            def _do(icon, item):
+                try:
+                    ex.remove_exclusion(cfg.data_dir, path)
+                except OSError as exc:
+                    log.error("esclusione non tolta: %s", exc)
+                    notify("PiumaAV", "Esclusione non tolta: servono i permessi di amministratore")
+                    return
+                notify("PiumaAV", f"Di nuovo controllato: {path}")
+                icon.update_menu()
+            return _do
+        for p in mine[-20:]:
+            yield pystray.MenuItem(p, pystray.Menu(
+                pystray.MenuItem("Torna a controllarlo (togli l'esclusione)", remove(p))))
+        for p in cfg.exclude:
+            yield pystray.MenuItem(f"{p} (dal file di configurazione)", None, enabled=False)
+
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: f"PiumaAV versione {__version__}"
                          + (f" (aggiornato il {format_when(program_updated(cfg))})" if program_updated(cfg) else ""),
@@ -249,6 +303,7 @@ def run_tray(cfg: Config) -> int:
                              for h in INTERVAL_CHOICES])),
         pystray.MenuItem("Modalita' leggera (senza ClamAV, ~1 GB RAM in meno)", toggle_mode,
                          checked=lambda item: cfg.mode == "leggera"),
+        pystray.MenuItem("Cartelle e file esclusi", pystray.Menu(exclusion_items)),
         pystray.MenuItem("Programmi bloccati da Internet", pystray.Menu(firewall_items),
                          visible=lambda item: IS_WINDOWS and cfg.protection.network_guard),
         pystray.MenuItem("Apri quarantena", lambda i, it: _open(cfg.quarantine_dir)),

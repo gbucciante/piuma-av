@@ -12,7 +12,8 @@ mode = "completa"
 # Cosa fare quando trova una minaccia: "quarantine" (consigliato), "report", "delete"
 action = "quarantine"
 notifications = true
-# Cartelle da non scansionare mai (es. macchine virtuali, backup enormi)
+# Cartelle da non scansionare mai (es. macchine virtuali, backup enormi).
+# Si possono aggiungere anche dal menu dell'icona: "Cartelle e file esclusi"
 exclude = []
 # Estensioni ignorate (download non ancora completati: verranno scansionati a fine download)
 exclude_extensions = [".crdownload", ".part", ".partial", ".download"]

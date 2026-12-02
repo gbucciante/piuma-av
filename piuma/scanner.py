@@ -41,12 +41,34 @@ class Scanner:
         # Non si scansionano mai le cartelle del programma stesso (quarantena, log).
         self._excluded = [os.path.normcase(os.path.abspath(p)) for p in
                           [*cfg.exclude, str(cfg.data_dir)]]
+        self._user_excluded: list[str] = []    # scelte dal menu (exclusions.json), rilette se cambiano
+        self._user_stamp: object = None
+        self._user_checked = 0.0
         self.max_bytes = cfg.engine.max_file_size_mb * 1024 * 1024
 
     # ------------------------------------------------------------ esclusioni
+    def _menu_exclusions(self) -> list[str]:
+        """Esclusioni scelte dal menu: il file si ricontrolla al massimo ogni 2 secondi,
+        cosi' una modifica dal menu vale subito anche per la protezione gia' avviata."""
+        now = time.monotonic()
+        if now - self._user_checked < 2.0 and self._user_stamp is not None:
+            return self._user_excluded
+        self._user_checked = now
+        from .exclusions import exclusions_file, read_exclusions
+        try:
+            st = exclusions_file(self.cfg.data_dir).stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = 0
+        if stamp != self._user_stamp:
+            self._user_stamp = stamp
+            self._user_excluded = [os.path.normcase(os.path.abspath(p))
+                                   for p in read_exclusions(self.cfg.data_dir)] if stamp else []
+        return self._user_excluded
+
     def is_excluded(self, path: str) -> bool:
         norm = os.path.normcase(os.path.abspath(path))
-        for ex in self._excluded:
+        for ex in (*self._excluded, *self._menu_exclusions()):
             if norm == ex or norm.startswith(ex.rstrip("\\/") + os.sep):
                 return True
         return norm.endswith(tuple(self.cfg.exclude_extensions))

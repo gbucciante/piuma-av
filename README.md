@@ -58,6 +58,7 @@ piuma blocklist update|remove   aggiorna o toglie il blocco dei siti malevoli
 | **Processi in esecuzione** | Ogni 12 ore (e con `piuma scan --processes`) analizza gli eseguibili e le DLL caricate da tutti i processi; termina quelli infetti e isola il file. Su Windows `--memory` analizza anche la memoria. I file di sistema non vengono mai terminati o spostati: solo avviso. |
 | **Modalità leggera** | `piuma mode leggera` o il menu dell'icona: spegne ClamAV (~1–1,5 GB di RAM in meno) e usa motore Defender + hash MalwareBazaar (pochi MB) + YARA. Consigliata su Windows con poca RAM. |
 | **Disattiva protezione** | Dal menu dell'icona: per 15 min, 30 min, 1 ora o fino al riavvio, con conferma; si riattiva da sola. Da terminale: `piuma pause 30m`, `piuma resume`. Solo un amministratore può farlo, quindi un virus senza privilegi non può spegnerla. |
+| **Cartelle e file esclusi** | Dal menu dell'icona › *Cartelle e file esclusi*: *Escludi una cartella…* o *Escludi un file…* aprono la finestra di scelta e, dopo una conferma, PiumaAV smette di controllarli (tempo reale, scansioni pianificate e manuali, processi, chiavette). Ogni esclusione compare nello stesso menu con *Torna a controllarlo*. Vale subito, resta dopo il riavvio e avvisa se escludi un disco intero o cartelle a rischio come Download. Da terminale: `piuma exclude list`, `piuma exclude add <percorso>`, `piuma exclude remove <percorso>`. Solo un amministratore può cambiarle, quindi un virus senza privilegi non può escludersi da solo. |
 
 ## Novità della versione 0.6.5
 

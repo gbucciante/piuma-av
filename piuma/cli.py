@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import logging
 import logging.handlers
+import os
 import sys
 from pathlib import Path
 
@@ -210,6 +211,37 @@ def cmd_firewall(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_exclude(cfg: Config, args) -> int:
+    from . import exclusions as ex
+    if args.eaction in ("add", "remove") and not args.path:
+        print("Indica la cartella o il file.", file=sys.stderr)
+        return 2
+    try:
+        if args.eaction == "add":
+            if not os.path.exists(args.path):
+                print(f"Percorso inesistente: {args.path}", file=sys.stderr)
+                return 2
+            risk = ex.risky_reason(args.path)
+            if risk:
+                print(f"Attenzione: {risk}.")
+            print(("Escluso: " if ex.add_exclusion(cfg.data_dir, args.path) else "Gia' escluso: ") + args.path)
+        elif args.eaction == "remove":
+            ok = ex.remove_exclusion(cfg.data_dir, args.path)
+            print(("Tolto dalle esclusioni: " if ok else "Non era escluso: ") + args.path)
+            return 0 if ok else 1
+        else:
+            mine = ex.read_exclusions(cfg.data_dir)
+            print("Cartelle e file non controllati:" if mine or cfg.exclude else "Nessuna esclusione.")
+            for p in mine:
+                print(f"  {p}")
+            for p in cfg.exclude:
+                print(f"  {p}  (dal file di configurazione)")
+    except PermissionError:
+        print("Servono i privilegi di amministratore per cambiare le esclusioni.")
+        return 3
+    return 0
+
+
 def cmd_mode(cfg: Config, args) -> int:
     from .mode import set_mode
     if not args.mode:
@@ -299,6 +331,11 @@ def build_parser() -> argparse.ArgumentParser:
     fw.add_argument("faction", choices=["list", "allow", "reset"], nargs="?", default="list")
     fw.add_argument("path", nargs="?")
     fw.set_defaults(func=cmd_firewall)
+
+    ex = sub.add_parser("exclude", help="cartelle e file da non controllare: list, add, remove")
+    ex.add_argument("eaction", choices=["list", "add", "remove"], nargs="?", default="list")
+    ex.add_argument("path", nargs="?")
+    ex.set_defaults(func=cmd_exclude)
 
     q = sub.add_parser("quarantine", help="gestisce la quarantena")
     qs = q.add_subparsers(dest="qaction", required=True)
