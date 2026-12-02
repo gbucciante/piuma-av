@@ -48,7 +48,8 @@ settle_seconds = 1.5
 
 [update]
 enabled = true
-# Ogni quante ore aggiornare le firme (minimo 1, come richiesto da ClamAV)
+# Ogni quante ore aggiornare le firme (minimo 1, come richiesto da ClamAV).
+# Si puo' cambiare anche dal menu dell'icona: quella scelta prevale su questo valore.
 interval_hours = 4
 # percorso di freshclam.conf (lo imposta l'installer, se serve)
 # freshclam_config = ""

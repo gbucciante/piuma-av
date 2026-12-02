@@ -59,6 +59,11 @@ piuma blocklist update|remove   aggiorna o toglie il blocco dei siti malevoli
 | **Modalità leggera** | `piuma mode leggera` o il menu dell'icona: spegne ClamAV (~1–1,5 GB di RAM in meno) e usa motore Defender + hash MalwareBazaar (pochi MB) + YARA. Consigliata su Windows con poca RAM. |
 | **Disattiva protezione** | Dal menu dell'icona: per 15 min, 30 min, 1 ora o fino al riavvio, con conferma; si riattiva da sola. Da terminale: `piuma pause 30m`, `piuma resume`. Solo un amministratore può farlo, quindi un virus senza privilegi non può spegnerla. |
 
+## Novità della versione 0.6.5
+
+* **Intervallo di aggiornamento dal menu.** Menu dello scudo (tasto destro) › *Aggiornamento automatico: ogni 4 ore* › scegli ogni 1, 2, 4 (consigliato), 8, 12 o 24 ore. La scelta vale subito, senza riavviare, e resta salvata anche dopo il riavvio del PC (file `update_interval.json` nella cartella dati; prevale su `interval_hours` del file di configurazione). Il valore predefinito resta 4 ore.
+* **Scudo arancione se le firme sono vecchie.** Se l'ultimo aggiornamento riuscito delle firme risale a più di 2 giorni fa (o non è mai riuscito), lo scudo diventa arancione e il menu e il suggerimento lo segnalano. Torna verde appena un aggiornamento riesce (in automatico o con *Aggiorna firme ora*). Lo scudo grigio della protezione in pausa ha la precedenza.
+
 ## Novità della versione 0.6.4
 
 Tutte le scansioni si avviano dal menu dello scudo (tasto destro), senza aprire il terminale. Voce *Scansiona*:

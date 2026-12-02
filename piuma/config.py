@@ -329,8 +329,11 @@ def load_config(path: Path | None = None) -> Config:
 
 
 def _apply_mode(cfg: Config, toml_mode: str | None) -> Config:
-    """La modalita' scelta con `piuma mode` (mode.json) prevale su quella del file TOML."""
+    """La modalita' scelta con `piuma mode` (mode.json) prevale su quella del file TOML.
+    Lo stesso vale per l'intervallo di aggiornamento scelto dal menu (update_interval.json)."""
     from .mode import MODES, engines_for, read_mode
+    from .updater import read_interval
+    cfg.update.interval_hours = read_interval(cfg.data_dir) or cfg.update.interval_hours
     mode = read_mode(cfg.data_dir) or toml_mode or "completa"
     if mode not in MODES:
         raise ValueError(f"modalita' non valida: {mode!r}")
