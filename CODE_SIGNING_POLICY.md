@@ -9,11 +9,15 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## What is signed
 
-Windows release packages of PiumaAV (`PiumaAV-<version>-Windows.zip`, attached to
-[GitHub Releases](https://github.com/gbucciante/piuma-av/releases)). Inside the package all
-PowerShell scripts in `install/windows/` are Authenticode-signed. Batch (`.bat`) and Python
-(`.py`) files cannot carry an Authenticode signature; their integrity is covered by the
-SHA-256 checksum published with each release.
+Windows release files of PiumaAV, attached to
+[GitHub Releases](https://github.com/gbucciante/piuma-av/releases):
+
+- `PiumaAV-<version>-Setup.exe` (Inno Setup installer): Authenticode-signed. Its file
+  metadata has product name `PiumaAV` and product version `<version>`, checked by CI.
+- `PiumaAV-<version>-Windows.zip`: all PowerShell scripts in `install/windows/` are
+  Authenticode-signed (the installer contains these same signed scripts). Batch (`.bat`)
+  and Python (`.py`) files cannot carry an Authenticode signature; their integrity is
+  covered by the SHA-256 checksum published with each release.
 
 Signed files are built exclusively from the source code in this repository by the GitHub
 Actions workflow [`.github/workflows/release.yml`](.github/workflows/release.yml), using
