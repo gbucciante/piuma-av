@@ -28,7 +28,14 @@ AppPublisher=Progetto PiumaAV
 AppPublisherURL=https://github.com/gbucciante/piuma-av
 AppSupportURL=https://github.com/gbucciante/piuma-av/issues
 AppUpdatesURL=https://github.com/gbucciante/piuma-av/releases
+; Metadati del file .exe: SignPath Foundation richiede nome prodotto = nome del progetto
+; e versione prodotto uguale alla versione della build (controllati in CI)
 VersionInfoVersion={#AppVersion}
+VersionInfoProductName=PiumaAV
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoCompany=Progetto PiumaAV
+VersionInfoCopyright=PiumaAV contributors, GPL-2.0
 VersionInfoDescription=Installazione di PiumaAV
 ; install.ps1 usa sempre C:\Program Files\PiumaAV: la cartella non si sceglie
 DefaultDirName={autopf}\PiumaAV

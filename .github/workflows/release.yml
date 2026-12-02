@@ -71,7 +71,7 @@ jobs:
     steps:
       - name: Firma degli script con SignPath (attende l'approvazione manuale)
         if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -125,6 +125,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force dist\setup | Out-Null
           Move-Item "dist\PiumaAV-$env:VERSION-Setup.exe" dist\setup\
+      - name: Controlla i metadati dell'installer (richiesti da SignPath)
+        run: |
+          $v = $env:VERSION
+          $exe = Get-ChildItem dist\setup\PiumaAV-*-Setup.exe | Select-Object -First 1
+          $vi = $exe.VersionInfo
+          # Inno Setup riempie le stringhe della risorsa di versione con spazi: si confrontano senza gli spazi finali
+          $vi | Format-List ProductName, ProductVersion, FileVersion, FileDescription, CompanyName
+          if ($vi.ProductName.Trim() -ne 'PiumaAV') { throw "ProductName errato: $($vi.ProductName)" }
+          if ($vi.ProductVersion.Trim() -ne $v) { throw "ProductVersion $($vi.ProductVersion) diversa da $v" }
       - id: upload
         uses: actions/upload-artifact@v4
         with:
@@ -150,7 +159,7 @@ jobs:
 
       - name: Firma dell'installer con SignPath (attende l'approvazione manuale)
         if: env.HAS_SIGNPATH == 'true'
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}

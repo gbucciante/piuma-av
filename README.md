@@ -258,8 +258,8 @@ Licenza: GPL-2.0 (la stessa di ClamAV).
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
 
 I pacchetti Windows ufficiali (pagina [Releases](https://github.com/gbucciante/piuma-av/releases))
-sono costruiti da questo repository con GitHub Actions; quando la firma SignPath è attiva, i loro
-script PowerShell sono firmati digitalmente. Ruoli del team, cosa viene firmato e come: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+sono costruiti da questo repository con GitHub Actions; quando la firma SignPath è attiva, l'installer
+`PiumaAV-X.Y.Z-Setup.exe` e gli script PowerShell sono firmati digitalmente. Ruoli del team, cosa viene firmato e come: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 Privacy (nessuna telemetria; elenco dei servizi contattati): [PRIVACY.md](PRIVACY.md).
 
 ## Licenza
