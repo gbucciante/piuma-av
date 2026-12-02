@@ -22,7 +22,7 @@ from . import pause as pause_mod
 from .selfprotect import Integrity, write_heartbeat
 from .realtime import RealtimeProtection
 from .scanner import Scanner
-from .updater import update_signatures
+from .updater import read_interval, update_signatures
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +60,15 @@ def last_update(cfg: Config) -> float | None:
         return float(value) if value else None
     except (OSError, ValueError, TypeError):
         return None
+
+
+STALE_AFTER = 2 * 24 * 3600   # oltre questo tempo senza aggiornamenti lo scudo diventa arancione
+
+
+def is_stale(cfg: Config, now: float | None = None) -> bool:
+    """True se le firme non vengono aggiornate da piu' di 2 giorni (o mai)."""
+    ts = last_update(cfg)
+    return not ts or (now or time.time()) - ts > STALE_AFTER
 
 
 def format_when(ts: float | None) -> str:
@@ -123,10 +132,17 @@ class Service:
                         self.engine = clamd
                         self.scanner.engine = clamd
 
+    def _update_interval(self) -> float:
+        """Rilegge la scelta fatta dal menu dell'icona: vale subito, senza riavviare."""
+        hours = read_interval(self.cfg.data_dir)
+        if hours:
+            self.cfg.update.interval_hours = hours
+        return self.cfg.update.interval_hours
+
     def _scheduler(self) -> None:
         while not self.stop_event.is_set():
             self._maybe_upgrade_engine()
-            if self.cfg.update.enabled and self._due("update", self.cfg.update.interval_hours):
+            if self.cfg.update.enabled and self._due("update", self._update_interval()):
                 ok = "clamav" not in self.cfg.engine.engines or update_signatures(self.cfg.update, None)
                 feeds_ok = update_feeds(self.cfg)
                 if self.cfg.protection.domain_blocking:

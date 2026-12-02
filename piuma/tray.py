@@ -22,7 +22,12 @@ def _open(path) -> None:
         subprocess.Popen(["open" if IS_MAC else "xdg-open", str(path)])
 
 
-def _icon_image(color=(46, 160, 90)):
+GREEN = (46, 160, 90)
+ORANGE = (235, 140, 20)     # firme non aggiornate da piu' di 2 giorni
+GREY = (150, 150, 150)      # protezione in pausa
+
+
+def _icon_image(color=GREEN):
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -37,8 +42,9 @@ def run_tray(cfg: Config) -> int:
     except ImportError:
         print("Per l'icona servono: pip install pystray Pillow", file=sys.stderr)
         return 2
-    from .service import Service, format_when, last_update, program_updated
-    from .updater import update_signatures
+    from .service import Service, format_when, is_stale, last_update, program_updated
+    from .updater import (DEFAULT_INTERVAL, INTERVAL_CHOICES, describe_interval,
+                          set_interval, update_signatures)
 
     svc = Service(cfg)
     icon_ref: list = []
@@ -129,12 +135,27 @@ def run_tray(cfg: Config) -> int:
     def _title(stato):
         # suggerimento al passaggio del mouse (Windows lo tronca a 127 caratteri)
         extra = f"\n{scans.status_text()}" if scans.running else ""
+        old = " (vecchie di oltre 2 giorni)" if is_stale(cfg) else ""
         return (f"PiumaAV {__version__} - {stato}\n"
-                f"Firme aggiornate: {format_when(last_update(cfg))}{extra}")[:127]
+                f"Firme aggiornate: {format_when(last_update(cfg))}{old}{extra}")[:127]
+
+    def _color():
+        if pz.is_paused(cfg.data_dir):
+            return GREY
+        return ORANGE if is_stale(cfg) else GREEN
+
+    def interval_action(hours):
+        def action(icon, item):
+            cfg.update.interval_hours = set_interval(cfg.data_dir, hours)   # il servizio la legge subito
+            notify("PiumaAV", f"Aggiornamento automatico delle firme {describe_interval(hours)}")
+            icon.update_menu()
+        return action
+
+    def interval_label(hours):
+        return describe_interval(hours).capitalize() + (" (consigliato)" if hours == DEFAULT_INTERVAL else "")
 
     def refresh(icon):
-        paused = pz.is_paused(cfg.data_dir)
-        icon.icon = _icon_image((150, 150, 150) if paused else (46, 160, 90))
+        icon.icon = _icon_image(_color())
         icon.title = _title(pz.describe(pz.status(cfg.data_dir)))
         icon.update_menu()
 
@@ -145,8 +166,8 @@ def run_tray(cfg: Config) -> int:
                               "vicino all'orologio (icone nascoste).")
         last = None
         drives = None
-        while not svc.stop_event.wait(5):      # aggiorna icona allo scadere della pausa
-            now = pz.is_paused(cfg.data_dir)
+        while not svc.stop_event.wait(5):      # aggiorna icona: fine pausa, firme vecchie/aggiornate
+            now = (pz.is_paused(cfg.data_dir), is_stale(cfg))
             if now != last:
                 refresh(icon)
                 last = now
@@ -188,7 +209,9 @@ def run_tray(cfg: Config) -> int:
         pystray.MenuItem(lambda item: f"PiumaAV versione {__version__}"
                          + (f" (aggiornato il {format_when(program_updated(cfg))})" if program_updated(cfg) else ""),
                          None, enabled=False),
-        pystray.MenuItem(lambda item: "Firme aggiornate: " + format_when(last_update(cfg)), None, enabled=False),
+        pystray.MenuItem(lambda item: "Firme aggiornate: " + format_when(last_update(cfg))
+                         + (" - non aggiornate da oltre 2 giorni!" if is_stale(cfg) else ""),
+                         None, enabled=False),
         pystray.MenuItem(lambda item: "Protezione " + pz.describe(pz.status(cfg.data_dir)), None, enabled=False),
         pystray.MenuItem("Disattiva protezione", pystray.Menu(
             pystray.MenuItem("Per 15 minuti", pause_for("per 15 minuti", 15 * 60)),
@@ -219,6 +242,11 @@ def run_tray(cfg: Config) -> int:
                              checked=lambda item: scans.report_only),
         ), enabled=not_running),
         pystray.MenuItem("Aggiorna firme ora", bg(update_now)),
+        pystray.MenuItem(lambda item: "Aggiornamento automatico: " + describe_interval(cfg.update.interval_hours),
+                         pystray.Menu(*[
+                             pystray.MenuItem(interval_label(h), interval_action(h), radio=True,
+                                              checked=lambda item, h=h: cfg.update.interval_hours == h)
+                             for h in INTERVAL_CHOICES])),
         pystray.MenuItem("Modalita' leggera (senza ClamAV, ~1 GB RAM in meno)", toggle_mode,
                          checked=lambda item: cfg.mode == "leggera"),
         pystray.MenuItem("Programmi bloccati da Internet", pystray.Menu(firewall_items),
@@ -228,7 +256,7 @@ def run_tray(cfg: Config) -> int:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Esci", quit_),
     )
-    icon = pystray.Icon("PiumaAV", _icon_image(), _title("protetto"), menu)
+    icon = pystray.Icon("PiumaAV", _icon_image(_color()), _title("protetto"), menu)
     icon_ref.append(icon)
     icon.run(setup=watch_pause)
     return 0
