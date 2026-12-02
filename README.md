@@ -59,6 +59,21 @@ piuma blocklist update|remove   aggiorna o toglie il blocco dei siti malevoli
 | **Modalità leggera** | `piuma mode leggera` o il menu dell'icona: spegne ClamAV (~1–1,5 GB di RAM in meno) e usa motore Defender + hash MalwareBazaar (pochi MB) + YARA. Consigliata su Windows con poca RAM. |
 | **Disattiva protezione** | Dal menu dell'icona: per 15 min, 30 min, 1 ora o fino al riavvio, con conferma; si riattiva da sola. Da terminale: `piuma pause 30m`, `piuma resume`. Solo un amministratore può farlo, quindi un virus senza privilegi non può spegnerla. |
 
+## Novità della versione 0.6.4
+
+Tutte le scansioni si avviano dal menu dello scudo (tasto destro), senza aprire il terminale. Voce *Scansiona*:
+
+| Voce del menu | Equivale a |
+|---|---|
+| Scansione rapida (cartelle a rischio) | `piuma scan --quick` |
+| Un disco intero › C:\, D:\, chiavette USB… (elenco dei dischi collegati in quel momento) | `piuma scan D:\` |
+| Una cartella a scelta… (si apre la finestra per sceglierla) | `piuma scan "C:\Users\Nome\Download"` |
+| Programmi aperti (processi) | `piuma scan --processes` |
+| Programmi aperti e memoria (più lenta) | `piuma scan --processes --memory` |
+| Solo segnalazione (casella da spuntare, vale per le scansioni successive) | `--report-only` |
+
+Le scansioni girano in sottofondo: puoi continuare a usare il PC. A fine scansione arriva una notifica con il numero di file analizzati e le eventuali minacce. Mentre è in corso, il menu mostra *Scansione in corso (N file)* e la voce *Interrompi la scansione*; ne gira una alla volta. Con *Solo segnalazione* le minacce vengono solo indicate nella notifica e nel log, senza spostare file né chiudere programmi; la protezione in tempo reale continua invece a funzionare normalmente.
+
 ## Novità della versione 0.6.3
 
 Data e ora degli aggiornamenti sempre in vista: il menu dello scudo mostra *PiumaAV versione 0.6.3 (aggiornato il gg/mm/aaaa hh:mm)* e *Firme aggiornate: gg/mm/aaaa hh:mm*, le stesse informazioni compaiono nel suggerimento al passaggio del mouse, nella notifica di *Aggiorna firme ora*, nel log e in `piuma status`.
