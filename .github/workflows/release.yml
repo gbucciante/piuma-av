@@ -130,9 +130,10 @@ jobs:
           $v = $env:VERSION
           $exe = Get-ChildItem dist\setup\PiumaAV-*-Setup.exe | Select-Object -First 1
           $vi = $exe.VersionInfo
+          # Inno Setup riempie le stringhe della risorsa di versione con spazi: si confrontano senza gli spazi finali
           $vi | Format-List ProductName, ProductVersion, FileVersion, FileDescription, CompanyName
-          if ($vi.ProductName -ne 'PiumaAV') { throw "ProductName errato: $($vi.ProductName)" }
-          if ($vi.ProductVersion -ne $v) { throw "ProductVersion $($vi.ProductVersion) diversa da $v" }
+          if ($vi.ProductName.Trim() -ne 'PiumaAV') { throw "ProductName errato: $($vi.ProductName)" }
+          if ($vi.ProductVersion.Trim() -ne $v) { throw "ProductVersion $($vi.ProductVersion) diversa da $v" }
       - id: upload
         uses: actions/upload-artifact@v4
         with:
