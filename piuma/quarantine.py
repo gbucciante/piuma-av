@@ -113,3 +113,48 @@ def delete_file(path: str) -> None:
         shutil.rmtree(p)
     else:
         _force_remove(p)
+
+
+# ------------------------------------------------------------ file fidati
+# Un file ripristinato dalla quarantena viene segnato come fidato (per hash):
+# altrimenti la protezione in tempo reale lo rimetterebbe subito in quarantena.
+TRUSTED_FILE = "fidati.json"
+
+
+def _trusted_path(data_dir) -> Path:
+    return Path(data_dir) / TRUSTED_FILE
+
+
+def trusted(data_dir) -> dict[str, str]:
+    """sha256 -> percorso del file ripristinato."""
+    try:
+        data = json.loads(_trusted_path(data_dir).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def trust(data_dir, sha256: str, path: str) -> None:
+    data = trusted(data_dir)
+    data[sha256.lower()] = str(path)
+    f = _trusted_path(data_dir)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def is_trusted(data_dir, path: str) -> bool:
+    data = trusted(data_dir)
+    if not data:
+        return False
+    try:
+        return sha256_file(path) in data
+    except OSError:
+        return False
+
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1 << 16):
+            h.update(chunk)
+    return h.hexdigest()

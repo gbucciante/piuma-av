@@ -79,6 +79,15 @@ Tutte le scansioni si avviano dal menu dello scudo (tasto destro), senza aprire 
 
 Le scansioni girano in sottofondo: puoi continuare a usare il PC. A fine scansione arriva una notifica con il numero di file analizzati e le eventuali minacce. Mentre è in corso, il menu mostra *Scansione in corso (N file)* e la voce *Interrompi la scansione*; ne gira una alla volta. Con *Solo segnalazione* le minacce vengono solo indicate nella notifica e nel log, senza spostare file né chiudere programmi; la protezione in tempo reale continua invece a funzionare normalmente.
 
+## Finestra di stato: minacce trovate e quarantena
+
+Clic sullo scudo (o menu › *Apri PiumaAV*) apre una finestra con lo stato della protezione e due schede:
+
+* **Quarantena**: i file isolati con data, nome, minaccia, cartella d'origine e dimensione. Seleziona uno o più file e scegli *Ripristina* (torna dov'era) o *Elimina definitivamente*; *Svuota quarantena* li elimina tutti. Ogni azione chiede conferma. Un file ripristinato viene segnato come fidato (per impronta SHA-256, file `fidati.json` nella cartella dati) e non viene più segnalato; se il file cambia, torna a essere controllato.
+* **Minacce trovate**: la cronologia di tutto ciò che PiumaAV ha trovato (tempo reale, scansioni, processi, comportamenti sospetti, ransomware) con l'esito. Doppio clic apre la cartella del file. Si salvano gli ultimi 1000 eventi in `history.jsonl` nella cartella dati; la cronologia parte da questa versione.
+
+Dal menu ci si arriva anche con *Quarantena (ripristina o elimina)* e *Minacce trovate*; da terminale con `piuma finestra`.
+
 ## Novità della versione 0.6.3
 
 Data e ora degli aggiornamenti sempre in vista: il menu dello scudo mostra *PiumaAV versione 0.6.3 (aggiornato il gg/mm/aaaa hh:mm)* e *Firme aggiornate: gg/mm/aaaa hh:mm*, le stesse informazioni compaiono nel suggerimento al passaggio del mouse, nella notifica di *Aggiorna firme ora*, nel log e in `piuma status`.
@@ -185,6 +194,7 @@ piuma update                         aggiorna subito le firme
 piuma quarantine list                elenca i file in quarantena
 piuma quarantine restore <id>        ripristina un file (falso positivo)
 piuma quarantine delete <id>         elimina definitivamente
+piuma finestra                       finestra di stato con quarantena e minacce trovate
 piuma run                            servizio senza icona (server, Linux)
 piuma tray                           servizio con icona nell'area di notifica
 piuma scan --processes [--memory]    controlla i processi in esecuzione

@@ -10,10 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import history
 from .config import Config
 from .engine import BaseEngine, ScanResult
 from .notify import notify
-from .quarantine import Quarantine, delete_file
+from .quarantine import Quarantine, delete_file, is_trusted
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,9 @@ class Scanner:
         if not result.infected:
             return None
         sig = result.signature or "sconosciuta"
+        if is_trusted(self.cfg.data_dir, result.path):
+            log.info("file ripristinato dall'utente, non segnalato: %s (%s)", result.path, sig)
+            return None
         action = self.cfg.action
         if sig.startswith("YARA:") and not self.cfg.engine.yara_quarantine and action != "report":
             action = "report"        # regole euristiche: si avvisa, non si sposta
@@ -104,10 +108,12 @@ class Scanner:
         score = heur_score(sig)
         if score is not None and score < self.cfg.engine.heuristic_quarantine_score and action != "report":
             action = "report"        # PiumaHeur: sotto la soglia alta si avvisa soltanto
+        qid = ""
         with self._lock:
             try:
                 if action == "quarantine":
                     entry = self.quarantine.add(result.path, sig)
+                    qid = entry.id
                     done = f"messo in quarantena (id {entry.id})"
                 elif action == "delete":
                     delete_file(result.path)
@@ -117,6 +123,7 @@ class Scanner:
             except OSError as exc:
                 done = f"azione fallita: {exc}"
         log.warning("MINACCIA [%s] %s -> %s (%s)", source, result.path, sig, done)
+        history.record(self.cfg.data_dir, result.path, sig, source, done, qid)
         if self.cfg.notifications:
             notify("PiumaAV: minaccia rilevata", f"{Path(result.path).name}\n{sig}\n{done}")
         return done

@@ -183,6 +183,21 @@ def run_tray(cfg: Config) -> int:
     def is_paused_item(item):
         return pz.is_paused(cfg.data_dir)
 
+    window: list = []
+
+    def open_window(tab):
+        def action(icon=None, item=None):
+            from .statuswin import launch
+            if window and window[0].poll() is None:
+                notify("PiumaAV", "La finestra di stato e' gia' aperta (controlla la barra delle applicazioni).")
+                return
+            try:
+                window[:] = [launch(tab)]
+            except OSError:
+                log.exception("finestra di stato non avviata")
+                _open(cfg.quarantine_dir)
+        return action
+
     def quit_(icon, item):
         svc.shutdown()
         icon.stop()
@@ -213,6 +228,7 @@ def run_tray(cfg: Config) -> int:
                          + (" - non aggiornate da oltre 2 giorni!" if is_stale(cfg) else ""),
                          None, enabled=False),
         pystray.MenuItem(lambda item: "Protezione " + pz.describe(pz.status(cfg.data_dir)), None, enabled=False),
+        pystray.MenuItem("Apri PiumaAV (minacce e quarantena)", open_window("quarantena"), default=True),
         pystray.MenuItem("Disattiva protezione", pystray.Menu(
             pystray.MenuItem("Per 15 minuti", pause_for("per 15 minuti", 15 * 60)),
             pystray.MenuItem("Per 30 minuti", pause_for("per 30 minuti", 30 * 60)),
@@ -251,7 +267,8 @@ def run_tray(cfg: Config) -> int:
                          checked=lambda item: cfg.mode == "leggera"),
         pystray.MenuItem("Programmi bloccati da Internet", pystray.Menu(firewall_items),
                          visible=lambda item: IS_WINDOWS and cfg.protection.network_guard),
-        pystray.MenuItem("Apri quarantena", lambda i, it: _open(cfg.quarantine_dir)),
+        pystray.MenuItem("Quarantena (ripristina o elimina)", open_window("quarantena")),
+        pystray.MenuItem("Minacce trovate", open_window("minacce")),
         pystray.MenuItem("Apri log", lambda i, it: _open(cfg.log_dir / "piuma.log")),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Esci", quit_),
