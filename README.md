@@ -160,8 +160,17 @@ piuma scan --processes [--memory]    controlla i processi in esecuzione
 piuma mode [leggera|completa]        mostra o cambia la modalita'
 piuma pause 15m|30m|1h|reboot        sospende la protezione (si riattiva da sola)
 piuma resume                         riattiva subito la protezione
+piuma explorer install|remove        voce "Scansiona con PiumaAV" nel tasto destro (Windows)
 ```
 Codice di uscita di `scan`: `0` nessuna minaccia, `1` minacce trovate, `2`/`3` errore.
+
+**Dal tasto destro (Windows).** L'installazione aggiunge *Scansiona con PiumaAV* al menu
+di file, cartelle, dischi e dello sfondo di una cartella aperta (su Windows 11 si trova in
+*Mostra altre opzioni*, oppure con Maiusc+F10). Si apre una finestra con l'avanzamento e il
+riepilogo; se si selezionano più elementi, una sola finestra li controlla tutti. La
+scansione non chiede i permessi di amministratore: se trova minacce propone di metterle in
+quarantena e solo allora Windows chiede conferma. La voce è per l'utente che ha installato
+PiumaAV; gli altri utenti del PC la aggiungono con `piuma explorer install`.
 
 ## Configurazione
 
