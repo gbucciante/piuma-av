@@ -138,7 +138,37 @@ def cmd_status(cfg: Config, args) -> int:
     print("Programma      :", f"versione {__version__}, aggiornato il {format_when(installed)}"
           if installed else f"versione {__version__} (data registrata al primo avvio della protezione)")
     print("Firme aggiornate:", format_when(last_update(cfg)))
+    from .selfupdate import available
+    newer = available(cfg)
+    if newer:
+        print("Nuova versione :", f"{newer.version} disponibile (piuma version --install)")
     print("In quarantena  :", len(Quarantine(cfg.quarantine_dir).list()))
+    return 0
+
+
+def cmd_version(cfg: Config, args) -> int:
+    from . import selfupdate as su
+    from .service import format_when
+    print(f"{APP_NAME} {__version__}")
+    if not (args.check or args.install):
+        rel = su.available(cfg)
+        print("Ultimo controllo:", format_when(su.last_check(cfg)))
+        if rel:
+            print(f"Nuova versione disponibile: {rel.version}  ({rel.page})")
+            print("Per installarla: piuma version --install")
+        return 0
+    rel = su.check(cfg)
+    if not rel:
+        print("Hai gia' l'ultima versione.")
+        return 0
+    print(f"Nuova versione disponibile: {rel.version}  ({rel.page})")
+    if not args.install:
+        print("Per installarla: piuma version --install")
+        return 0
+    path, note = su.download_installer(cfg, rel)
+    print(f"Installer scaricato in {path}\nVerifica: {note}")
+    su.launch_installer(path)
+    print("Installer avviato: conferma la richiesta di Windows per proseguire.")
     return 0
 
 
@@ -276,6 +306,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("tray", help="avvia il servizio con icona nell'area di notifica").set_defaults(func=cmd_tray)
     sub.add_parser("update", help="aggiorna subito le firme").set_defaults(func=cmd_update)
     sub.add_parser("status", help="mostra lo stato").set_defaults(func=cmd_status)
+    ve = sub.add_parser("version", help="versione installata e controllo di una nuova versione di PiumaAV")
+    ve.add_argument("--check", action="store_true", help="controlla subito su GitHub")
+    ve.add_argument("--install", action="store_true",
+                    help="scarica la nuova versione, verificala (SHA-256 e firma) e avvia l'installer")
+    ve.set_defaults(func=cmd_version)
 
     md = sub.add_parser("mode", help="modalita' completa (con ClamAV) o leggera (senza, ~1 GB di RAM in meno)")
     md.add_argument("mode", nargs="?", choices=["completa", "leggera"])

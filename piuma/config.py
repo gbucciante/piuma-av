@@ -151,6 +151,8 @@ class UpdateConfig:
     interval_hours: float = 4.0      # ClamAV chiede di non scendere sotto 1 ora
     freshclam_path: str = ""
     freshclam_config: str = ""
+    check_program: bool = True       # controlla ogni giorno se c'e' una nuova versione di PiumaAV
+    require_signature: bool = False  # rifiuta gli installer senza firma digitale (attivare con SignPath)
 
 
 @dataclass
