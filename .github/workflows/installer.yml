@@ -48,7 +48,7 @@ jobs:
           $vi | Format-List ProductName, ProductVersion, FileVersion, FileDescription, CompanyName
           if ($vi.ProductName.Trim() -ne 'PiumaAV') { throw "ProductName errato: $($vi.ProductName)" }
           if ($vi.ProductVersion.Trim() -ne $v) { throw "ProductVersion $($vi.ProductVersion) diversa da $v" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PiumaAV-Setup
           path: dist/PiumaAV-*-Setup.exe
@@ -124,7 +124,7 @@ jobs:
           Write-Host "Disinstallazione: codice $($p.ExitCode), pulita: $ok"
           Get-ChildItem "$env:ProgramFiles\PiumaAV" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName
           if (-not $ok) { exit 1 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: log-installazione
