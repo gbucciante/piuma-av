@@ -85,7 +85,7 @@ jobs:
 
       - name: Pacchetto non firmato (SignPath non configurato o avvio manuale)
         if: env.SIGN != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: PiumaAV-${{ env.VERSION }}-Windows-unsigned
           path: dist/pkg
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: PiumaAV-${{ env.VERSION }}-Windows
           path: dist/pkg
@@ -173,12 +173,12 @@ jobs:
 
       - name: Installer non firmato (SignPath non ancora configurato)
         if: env.HAS_SIGNPATH != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: PiumaAV-${{ env.VERSION }}-Setup-unsigned
           path: dist/setup
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: PiumaAV-${{ env.VERSION }}-Windows
           path: dist/pkg
