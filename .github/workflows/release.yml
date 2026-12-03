@@ -52,7 +52,7 @@ jobs:
         run: test "${GITHUB_REF_NAME}" = "v${{ steps.ver.outputs.version }}"
       - run: python tools/build_release.py stage dist/pkg
       - id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PiumaAV-${{ steps.ver.outputs.version }}-Windows-unsigned
           path: dist/pkg/
@@ -90,7 +90,7 @@ jobs:
           name: PiumaAV-${{ env.VERSION }}-Windows-unsigned
           path: dist/pkg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PiumaAV-${{ env.VERSION }}-Windows
           path: dist/pkg/
@@ -135,7 +135,7 @@ jobs:
           if ($vi.ProductName.Trim() -ne 'PiumaAV') { throw "ProductName errato: $($vi.ProductName)" }
           if ($vi.ProductVersion.Trim() -ne $v) { throw "ProductVersion $($vi.ProductVersion) diversa da $v" }
       - id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PiumaAV-${{ env.VERSION }}-Setup-unsigned
           path: dist/setup/
