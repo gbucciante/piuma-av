@@ -166,6 +166,8 @@ class BehaviorMonitor:
                     pass
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             return []
+        if exe and self._is_safe(exe):
+            return []                      # segnato come sicuro dall'utente: nessun controllo
         hits = evaluate(name, cmd, pname)
         for rule in hits:
             killed = False
@@ -180,6 +182,17 @@ class BehaviorMonitor:
         if self.scanner and self.cfg.behavior.scan_new_processes and exe:
             self._scan_executable(proc, exe)
         return hits
+
+    def _is_safe(self, exe: str) -> bool:
+        from .trusted import in_safe_folder, is_trusted
+        try:
+            if self.scanner is not None and self.scanner.is_excluded(exe):
+                return True
+            if self.scanner is None and in_safe_folder(self.cfg, exe):
+                return True
+            return is_trusted(self.cfg.data_dir, exe)
+        except Exception:  # noqa: BLE001 - nel dubbio si controlla
+            return False
 
     def _scan_executable(self, proc, exe: str) -> None:
         try:

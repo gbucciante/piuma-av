@@ -101,12 +101,12 @@ if ($f.ShowDialog($owner) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding
 """
 
 
-def pick_file() -> str | None:
+def pick_file(title: str = "PiumaAV - scegli il file da non controllare") -> str | None:
     """Finestra di scelta di un file. None se l'utente annulla."""
-    title = "PiumaAV - scegli il file da non controllare"
     try:
         if IS_WINDOWS:
-            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", _PS_PICK_FILE],
+            script = _PS_PICK_FILE.replace("PiumaAV - scegli il file da non controllare", title.replace("'", "''"))
+            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script],
                                capture_output=True, creationflags=0x08000000, timeout=3600)
             path = r.stdout.decode("utf-8", "replace").strip()
         elif IS_MAC:

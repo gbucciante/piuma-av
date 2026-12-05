@@ -18,11 +18,12 @@ from dataclasses import dataclass
 
 from . import __version__, history
 from .config import IS_MAC, IS_WINDOWS, Config
+from . import trusted as tr
 from .quarantine import Quarantine, trust
 
 log = logging.getLogger(__name__)
 
-TABS = ("quarantena", "minacce")
+TABS = ("quarantena", "minacce", "sicuri")
 SOURCE_WINDOW = "finestra di stato"
 
 
@@ -72,6 +73,33 @@ def restore_item(cfg: Config, qid: str) -> str:
     history.record(cfg.data_dir, dest, entry.signature, SOURCE_WINDOW,
                    "ripristinato dall'utente (non verra' piu' segnalato)")
     return dest
+
+
+def safe_rows(cfg: Config) -> list[tuple[str, str, str, str]]:
+    """(chiave, tipo, nome, dove) dei file e delle cartelle sicuri. La chiave serve a toglierli."""
+    from .exclusions import read_exclusions
+    rows = [("d:" + p, "Cartella" if os.path.isdir(p) else "Percorso", os.path.basename(p.rstrip("\\/")) or p, p)
+            for p in read_exclusions(cfg.data_dir)]
+    rows += [("h:" + h, "File", os.path.basename(p), os.path.dirname(p))
+             for h, p in tr.trusted(cfg.data_dir).items()]
+    return rows
+
+
+def mark_safe_item(cfg: Config, path: str) -> str:
+    """Segna come sicuro un file (o cartella) trovato come minaccia. Restituisce "file" o "cartella"."""
+    what, added = tr.mark_safe(cfg.data_dir, path)
+    if added:
+        history.record(cfg.data_dir, path, "-", SOURCE_WINDOW, f"{what} segnato come sicuro dall'utente")
+    return what
+
+
+def unmark_safe_item(cfg: Config, key: str) -> None:
+    from .exclusions import remove_exclusion
+    kind, _, value = key.partition(":")
+    if kind == "d":
+        remove_exclusion(cfg.data_dir, value)
+    else:
+        tr.untrust(cfg.data_dir, value)
 
 
 def delete_item(cfg: Config, qid: str) -> None:
@@ -204,6 +232,20 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
     hbtns = ttk.Frame(htab, padding=(0, 8, 0, 0))
     hbtns.pack(fill="x")
 
+    # --- scheda file sicuri
+    stab = ttk.Frame(book, padding=8)
+    book.add(stab, text="File sicuri")
+    ttk.Label(stab, wraplength=900, justify="left",
+              text="PiumaAV non blocca, non mette in quarantena e non segnala questi file e cartelle. "
+                   "Un file resta sicuro anche se lo sposti, ma se cambia viene controllato di nuovo; "
+                   "una cartella vale con tutto quello che contiene.").pack(fill="x", pady=(0, 6))
+    sframe, stree = make_tree(stab, [("kind", "Tipo", 90, False), ("name", "Nome", 220, False),
+                                     ("where", "Dove", 520, True)])
+    sframe.pack(fill="both", expand=True)
+    sempty = ttk.Label(stab, text="Nessun file o cartella segnato come sicuro.", foreground="#555555")
+    sbtns = ttk.Frame(stab, padding=(0, 8, 0, 0))
+    sbtns.pack(fill="x")
+
     state = {"sig": None}
 
     def selected_ids() -> list[str]:
@@ -215,7 +257,9 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
             qsig = sorted((p.name, p.stat().st_mtime) for p in cfg.quarantine_dir.glob("*.json"))
         except OSError:
             qsig = []
-        sig = (qsig, hf.stat().st_mtime if hf.exists() else 0)
+        tf, ef = tr.trusted_file(cfg.data_dir), cfg.data_dir / "exclusions.json"
+        sig = (qsig, hf.stat().st_mtime if hf.exists() else 0,
+               tf.stat().st_mtime if tf.exists() else 0, ef.stat().st_mtime if ef.exists() else 0)
         for key, value in status_lines(cfg):
             status_vars[key].set(value)
         if not force and sig == state["sig"]:
@@ -241,6 +285,15 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
             hempty.pack_forget()
         else:
             hempty.pack(before=hbtns, fill="x", pady=4)
+        stree.delete(*stree.get_children())
+        srows = safe_rows(cfg)
+        for key, kind, name, where in srows:
+            stree.insert("", "end", iid=key, values=(kind, name, where))
+        book.tab(stab, text=f"File sicuri ({len(srows)})")
+        if srows:
+            sempty.pack_forget()
+        else:
+            sempty.pack(before=sbtns, fill="x", pady=4)
         update_buttons()
 
     def describe(ids: list[str]) -> str:
@@ -254,7 +307,7 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
             return
         if not messagebox.askyesno(
                 "Ripristina", "Vuoi rimettere al loro posto questi file?\n\n" + describe(ids) +
-                "\n\nPiumaAV non li segnalera' piu'. Fallo solo se sei sicuro che siano affidabili: "
+                "\n\nVerranno segnati come sicuri: PiumaAV non li segnalera' piu'. Fallo solo se sei sicuro che siano affidabili: "
                 "un file pericoloso ripristinato puo' infettare il PC.", icon="warning", default="no",
                 parent=root):
             return
@@ -294,13 +347,74 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
             messagebox.showerror("Elimina", "Alcuni file non sono stati eliminati:\n\n"
                                  + "\n".join(errors), parent=root)
 
+    def do_mark_safe():
+        paths = list(dict.fromkeys(htree.set(i, "path") for i in htree.selection()))
+        paths = [p for p in paths if os.path.exists(p)]
+        if not paths:
+            messagebox.showinfo("Segna come sicuro", "Il file non e' piu' al suo posto (e' in quarantena o "
+                                "e' stato eliminato). Per un file in quarantena usa 'Ripristina' nella "
+                                "scheda Quarantena: verra' segnato come sicuro.", parent=root)
+            return
+        shown = "\n".join(f"  - {p}" for p in paths[:8])
+        risks = [f"{os.path.basename(p)}: {r}" for p in paths if (r := tr.risky_reason(p))]
+        warn = ("\n\nATTENZIONE:\n" + "\n".join(risks)) if risks else ""
+        if not messagebox.askyesno(
+                "Segna come sicuro", "PiumaAV non blocchera' ne' segnalera' piu':\n\n" + shown + warn +
+                "\n\nFallo solo se sei sicuro che siano affidabili.", icon="warning", default="no",
+                parent=root):
+            return
+        errors = []
+        for p in paths:
+            try:
+                mark_safe_item(cfg, p)
+            except OSError as exc:
+                errors.append(f"{os.path.basename(p)}: {exc}")
+        refresh(force=True)
+        if errors:
+            messagebox.showerror("Segna come sicuro", "Non salvato (servono i permessi di amministratore?):\n\n"
+                                 + "\n".join(errors), parent=root)
+
+    def do_unmark_safe():
+        keys = list(stree.selection())
+        if not keys or not messagebox.askyesno(
+                "File sicuri", "PiumaAV tornera' a controllare gli elementi scelti. Continuare?", parent=root):
+            return
+        errors = []
+        for key in keys:
+            try:
+                unmark_safe_item(cfg, key)
+            except OSError as exc:
+                errors.append(f"{stree.set(key, 'name')}: {exc}")
+        refresh(force=True)
+        if errors:
+            messagebox.showerror("File sicuri", "Non tolto:\n\n" + "\n".join(errors), parent=root)
+
+    def pick_and_mark(folder: bool):
+        from tkinter import filedialog
+        path = (filedialog.askdirectory(parent=root, title="Cartella da segnare come sicura") if folder
+                else filedialog.askopenfilename(parent=root, title="File da segnare come sicuro"))
+        if not path:
+            return
+        path = os.path.normpath(path)
+        risk = tr.risky_reason(path)
+        what = "questa cartella con tutto il suo contenuto" if folder else "questo file"
+        if not messagebox.askyesno("Segna come sicuro", (f"ATTENZIONE: {risk}.\n\n" if risk else "") +
+                                   f"Segnare come sicuro {what}?\n{path}\n\nPiumaAV non lo blocchera' "
+                                   "ne' segnalera' piu'.", icon="warning", default="no", parent=root):
+            return
+        try:
+            mark_safe_item(cfg, path)
+        except OSError as exc:
+            messagebox.showerror("Segna come sicuro", f"Non salvato: {exc}", parent=root)
+        refresh(force=True)
+
     def do_clear_history():
         if messagebox.askyesno("Cronologia", "Cancellare la cronologia delle minacce trovate?\n"
                                "I file in quarantena restano dove sono.", default="no", parent=root):
             history.clear(cfg.data_dir)
             refresh(force=True)
 
-    b_restore = ttk.Button(qbtns, text="Ripristina", command=do_restore)
+    b_restore = ttk.Button(qbtns, text="Ripristina e segna come sicuro", command=do_restore)
     b_delete = ttk.Button(qbtns, text="Elimina definitivamente", command=do_delete)
     b_all = ttk.Button(qbtns, text="Svuota quarantena", command=lambda: do_delete(list(qtree.get_children())))
     b_restore.pack(side="left")
@@ -309,11 +423,22 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
     ttk.Button(qbtns, text="Chiudi", command=root.destroy).pack(side="right")
     ttk.Button(qbtns, text="Aggiorna", command=lambda: refresh(force=True)).pack(side="right", padx=6)
 
-    ttk.Button(hbtns, text="Cancella cronologia", command=do_clear_history).pack(side="left")
+    b_hsafe = ttk.Button(hbtns, text="Segna come sicuro", command=do_mark_safe)
+    b_hsafe.pack(side="left")
+    ttk.Button(hbtns, text="Cancella cronologia", command=do_clear_history).pack(side="left", padx=6)
     ttk.Button(hbtns, text="Apri log", command=lambda: open_path(cfg.log_dir / "piuma.log")).pack(side="left", padx=6)
     ttk.Button(hbtns, text="Chiudi", command=root.destroy).pack(side="right")
 
+    ttk.Button(sbtns, text="Segna un file come sicuro...", command=lambda: pick_and_mark(False)).pack(side="left")
+    ttk.Button(sbtns, text="Segna una cartella come sicura...",
+               command=lambda: pick_and_mark(True)).pack(side="left", padx=6)
+    b_unsafe = ttk.Button(sbtns, text="Non considerare piu' sicuro", command=do_unmark_safe)
+    b_unsafe.pack(side="left")
+    ttk.Button(sbtns, text="Chiudi", command=root.destroy).pack(side="right")
+
     def update_buttons(*_):
+        b_hsafe.state(["!disabled"] if htree.selection() else ["disabled"])
+        b_unsafe.state(["!disabled"] if stree.selection() else ["disabled"])
         has_sel = bool(qtree.selection())
         for b in (b_restore, b_delete):
             b.state(["!disabled"] if has_sel else ["disabled"])
@@ -325,6 +450,8 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
             show_in_folder(htree.set(item, "path"))
 
     qtree.bind("<<TreeviewSelect>>", update_buttons)
+    htree.bind("<<TreeviewSelect>>", update_buttons)
+    stree.bind("<<TreeviewSelect>>", update_buttons)
     qtree.bind("<Delete>", lambda e: do_delete())
     htree.bind("<Double-1>", show_history_file)
     root.bind("<Escape>", lambda e: root.destroy())
@@ -337,7 +464,7 @@ def run_window(cfg: Config, tab: str = "quarantena") -> int:
         root.after(3000, tick)
 
     refresh(force=True)
-    book.select(htab if tab == "minacce" else qtab)
+    book.select({"minacce": htab, "sicuri": stab}.get(tab, qtab))
     root.after(3000, tick)
     root.lift()
     root.attributes("-topmost", True)

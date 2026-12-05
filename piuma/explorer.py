@@ -41,6 +41,11 @@ TARGETS = {
 }
 CLASSES = r"Software\Classes"
 
+# Seconda voce: "Segna come sicuro" su file e cartelle
+TRUST_VERB = "PiumaAV.Trust"
+TRUST_LABEL = "Segna come sicuro (PiumaAV)"
+TRUST_TARGETS = {r"*": "%1", r"Directory": "%1"}
+
 
 # ------------------------------------------------------------- comando e icona
 def python_console() -> str:
@@ -62,9 +67,9 @@ def launcher() -> list[str]:
     return [python_console(), "-m", "piuma"]
 
 
-def build_command(placeholder: str, base: list[str] | None = None) -> str:
+def build_command(placeholder: str, base: list[str] | None = None, action: str = "explorer-scan") -> str:
     parts = [f'"{p}"' for p in (base or launcher())]
-    return " ".join(parts + ["explorer-scan", f'"{placeholder}"'])
+    return " ".join(parts + [action, f'"{placeholder}"'])
 
 
 def icon_path() -> Path:
@@ -107,6 +112,15 @@ def install(base: list[str] | None = None, root=None) -> list[str]:
         with wr.CreateKeyEx(root, key + r"\command", 0, wr.KEY_WRITE) as k:
             wr.SetValueEx(k, "", 0, wr.REG_SZ, build_command(ph, base))
         created.append(key)
+    for target, ph in TRUST_TARGETS.items():
+        key = rf"{CLASSES}\{target}\shell\{TRUST_VERB}"
+        with wr.CreateKeyEx(root, key, 0, wr.KEY_WRITE) as k:
+            wr.SetValueEx(k, "", 0, wr.REG_SZ, TRUST_LABEL)
+            wr.SetValueEx(k, "MUIVerb", 0, wr.REG_SZ, TRUST_LABEL)
+            wr.SetValueEx(k, "Icon", 0, wr.REG_SZ, icon)
+        with wr.CreateKeyEx(root, key + r"\command", 0, wr.KEY_WRITE) as k:
+            wr.SetValueEx(k, "", 0, wr.REG_SZ, build_command(ph, base, "explorer-trust"))
+        created.append(key)
     return created
 
 
@@ -117,8 +131,9 @@ def remove(root=None) -> int:
     wr = _winreg()
     root = root if root is not None else wr.HKEY_CURRENT_USER
     removed = 0
-    for target in TARGETS:
-        key = rf"{CLASSES}\{target}\shell\{VERB}"
+    keys = [rf"{CLASSES}\{t}\shell\{VERB}" for t in TARGETS]
+    keys += [rf"{CLASSES}\{t}\shell\{TRUST_VERB}" for t in TRUST_TARGETS]
+    for key in keys:
         for sub in (key + r"\command", key):
             try:
                 wr.DeleteKey(root, sub)
@@ -295,12 +310,14 @@ def _title(text: str) -> None:
             pass
 
 
-def _ask(question: str) -> bool:
+def _ask(question: str, default: bool = True) -> bool:
     try:
         answer = input(question).strip().lower()
     except EOFError:
         return False
-    return answer in ("", "s", "si", "sì", "y", "yes")
+    if not answer:
+        return default
+    return answer in ("s", "si", "sì", "y", "yes")
 
 
 def scan(cfg: Config, paths: list[str], engine=None, out=print) -> list[tuple[str, str, str]]:
@@ -370,6 +387,75 @@ def run_menu_scan(cfg: Config, paths: list[str], pause: bool = True, use_batch: 
                 pause = False
             else:
                 print("Operazione annullata o non riuscita: i file sono rimasti al loro posto.")
+    if pause:
+        try:
+            input("\nPremi Invio per chiudere.")
+        except EOFError:
+            pass
+    return code
+
+
+# ------------------------------------------------- "Segna come sicuro"
+def run_menu_trust(cfg: Config, paths: list[str], pause: bool = True, use_batch: bool = True,
+                   confirmed: bool = False, batch: Batch | None = None, ask=None) -> int:
+    """Punto d'ingresso di "Segna come sicuro (PiumaAV)".
+
+    Un file viene riconosciuto dal contenuto (resta sicuro se spostato), una
+    cartella vale con tutto quello che contiene. Serve la conferma di Windows
+    (UAC), perche' l'elenco e' modificabile solo dagli amministratori.
+    """
+    from . import history
+    from . import trusted as tr
+    ask = ask or _ask
+    for h in logging.getLogger().handlers:
+        if isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler):
+            h.setLevel(logging.ERROR)
+    if use_batch:
+        batch = batch or Batch(Path(tempfile.gettempdir()) / "PiumaAV-sicuri")
+        batch.add(paths)
+        targets = [p for g in batch.rounds() for p in g]
+    else:
+        targets = list(paths)
+    targets = [p for p in targets if os.path.exists(p)]
+    if not targets:
+        return 0
+    _title(f"{APP_NAME} - segna come sicuro")
+    code = 0
+    if not confirmed:
+        print(f"{APP_NAME}: PiumaAV non blocchera', non mettera' in quarantena e non segnalera' piu':\n")
+        for p in targets:
+            print(f"  {'[cartella] ' if os.path.isdir(p) else ''}{p}")
+            risk = tr.risky_reason(p)
+            if risk:
+                print(f"    ATTENZIONE: {risk}.")
+        print("\nUn file resta sicuro anche se lo sposti; se cambia viene controllato di nuovo.\n"
+              "Una cartella vale con tutto quello che contiene, anche i file aggiunti dopo.\n"
+              "Fallo solo se sei sicuro che siano affidabili.")
+        if not ask("\nSegnare come sicuro? [s/N] ", default=False):
+            print("Nessuna modifica.")
+            targets = []
+    denied = []
+    for p in targets:
+        try:
+            what, added = tr.mark_safe(cfg.data_dir, p)
+        except PermissionError:
+            denied.append(p)
+            continue
+        except OSError as exc:
+            print(f"  non riuscito: {p} ({exc})")
+            code = 1
+            continue
+        if added:
+            history.record(cfg.data_dir, p, "-", "menu di Esplora risorse", f"{what} segnato come sicuro dall'utente")
+        print(("  segnato come sicuro: " if added else "  era gia' sicuro: ") + p)
+    if denied:
+        print("\nServono i permessi di amministratore: Windows chiedera' conferma.")
+        if elevate(["explorer-trust", "--no-batch", "--confirmed", *denied]):
+            print("Si apre una nuova finestra con il risultato.")
+            pause = False
+        else:
+            print("Operazione annullata o non riuscita: nessuna modifica.")
+            code = 1
     if pause:
         try:
             input("\nPremi Invio per chiudere.")

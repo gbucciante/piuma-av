@@ -14,7 +14,8 @@ from . import history
 from .config import Config
 from .engine import BaseEngine, ScanResult
 from .notify import notify
-from .quarantine import Quarantine, delete_file, is_trusted
+from .quarantine import Quarantine, delete_file
+from .trusted import is_trusted
 
 log = logging.getLogger(__name__)
 
@@ -121,7 +122,9 @@ class Scanner:
             return None
         sig = result.signature or "sconosciuta"
         if is_trusted(self.cfg.data_dir, result.path):
-            log.info("file ripristinato dall'utente, non segnalato: %s (%s)", result.path, sig)
+            log.info("file segnato come sicuro dall'utente, ignorato: %s (%s)", result.path, sig)
+            result.infected = False      # chi stampa i risultati non deve mostrarlo come minaccia
+            result.signature = None
             return None
         action = self.cfg.action
         if sig.startswith("YARA:") and not self.cfg.engine.yara_quarantine and action != "report":

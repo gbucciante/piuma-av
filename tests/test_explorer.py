@@ -105,11 +105,14 @@ def test_registry_install_and_remove(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     try:
         keys = explorer.install(["python.exe", "piuma_run.py"])
-        assert len(keys) == 4 and explorer.installed()
+        assert len(keys) == 6 and explorer.installed()
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                             r"Software\PiumaAV-test\Classes\Directory\Background\shell\PiumaAV.Scan\command") as k:
             assert winreg.QueryValueEx(k, "")[0] == '"python.exe" "piuma_run.py" explorer-scan "%V"'
-        assert explorer.remove() == 4 and not explorer.installed()
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\PiumaAV-test\Classes\Directory\shell\PiumaAV.Trust\command") as k:
+            assert winreg.QueryValueEx(k, "")[0] == '"python.exe" "piuma_run.py" explorer-trust "%1"'
+        assert explorer.remove() == 6 and not explorer.installed()
     finally:
         explorer.remove()
         for sub in (r"Software\PiumaAV-test\Classes\Directory\Background\shell",

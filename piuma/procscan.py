@@ -124,6 +124,10 @@ def scan_processes(cfg: Config, scanner, memory: bool | None = None, images_fn=r
         for res in scanner.engine.scan_files(paths[i:i + 200]):
             if not res.infected:
                 continue
+            from .trusted import is_trusted
+            if is_trusted(cfg.data_dir, res.path):     # segnato come sicuro: non si termina nulla
+                log.info("processo con file segnato come sicuro, ignorato: %s", res.path)
+                continue
             system = is_system_file(res.path)
             killed = _kill(images.get(res.path, set())) if cfg.processes.kill_infected and not system else []
             if system:

@@ -102,6 +102,9 @@ class NetGuard:
                 os.path.exists(os.path.join(parent, "python.exe")) or
                 os.path.exists(os.path.join(os.path.dirname(parent), "python.exe"))):
             return False                # lanciatori di pip/venv (pip.exe...): non sono programmi nuovi
+        from .trusted import is_safe
+        if is_safe(self.cfg, exe):
+            return False                # segnato come sicuro dall'utente (file o cartella)
         self.state = self._load()       # l'icona puo' aver approvato qualcosa nel frattempo
         if key in self.state["allowed"] or key in self.state["blocked"]:
             return False
