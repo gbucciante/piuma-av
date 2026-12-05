@@ -8,6 +8,11 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 }
 $runner = "$env:ProgramFiles\PiumaAV\piuma_run.py"
 if (Test-Path $runner) { & py -3 $runner blocklist remove 2>$null }
+# Voce "Scansiona con PiumaAV" del tasto destro
+foreach ($t in "*", "Directory", "Drive", "Directory\Background") {
+    Remove-Item -LiteralPath "HKCU:\Software\Classes\$t\shell\PiumaAV.Scan" -Recurse -Force -ErrorAction SilentlyContinue
+}
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\PiumaAV" -ErrorAction SilentlyContinue
 # Regole firewall di PiumaAV e protezione dagli exploit tornano come prima
 Remove-NetFirewallRule -Group "PiumaAV" -ErrorAction SilentlyContinue
 $ep = "$env:ProgramFiles\PiumaAV\tools\exploit-protection.ps1"

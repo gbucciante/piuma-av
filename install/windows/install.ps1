@@ -29,6 +29,7 @@ Write-Host "  - installa Python e ClamAV (winget) e il servizio ClamAV"
 Write-Host "  - copia PiumaAV in $InstallDir e i dati in $DataDir"
 Write-Host "  - crea le attivita' pianificate 'PiumaAV' e 'PiumaAV Watchdog'"
 Write-Host "  - aggiunge una sezione al file hosts per bloccare i siti malevoli"
+Write-Host "  - aggiunge 'Scansiona con PiumaAV' al tasto destro di Esplora risorse (solo per $env:USERNAME)"
 Write-Host "  - aggiunge regole al Windows Firewall (gruppo 'PiumaAV') e la protezione dagli exploit per browser, Office e PDF"
 Write-Host "Tutto si annulla con install\windows\uninstall.ps1 (vedi README.md)."
 
@@ -240,6 +241,10 @@ if ((Get-AuthenticodeSignature $PSCommandPath).Status -eq "Valid") {
     catch { Write-Warning "Firma non riuscita ($_): PiumaAV funziona lo stesso." }
 }
 
+Step "Voce 'Scansiona con PiumaAV' nel tasto destro di Esplora risorse"
+# Per l'utente corrente (HKCU). Altri utenti del PC possono aggiungerla con: piuma explorer install
+Invoke-Piuma -PiumaArgs "explorer","install" -Optional
+
 Step "Registrazione dell'integrita' dei file"
 Invoke-Piuma -PiumaArgs "integrity","--record" -Optional
 
@@ -252,3 +257,5 @@ Write-Host "  piuma status"
 Write-Host "  piuma scan C:\Users\$env:USERNAME\Downloads"
 Write-Host "  piuma scan D:\            (scansione di un intero disco)"
 Write-Host "  piuma quarantine list"
+Write-Host "Oppure tasto destro su un file o una cartella > Scansiona con PiumaAV"
+Write-Host "(su Windows 11 in 'Mostra altre opzioni')."

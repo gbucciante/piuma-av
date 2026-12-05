@@ -15,14 +15,17 @@ from .config import Config, default_config_path, load_config
 
 
 def setup_logging(cfg: Config, verbose: bool) -> None:
-    cfg.log_dir.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
-    fh = logging.handlers.RotatingFileHandler(cfg.log_dir / "piuma.log", maxBytes=2_000_000,
-                                              backupCount=3, encoding="utf-8")
-    fh.setFormatter(fmt)
-    root.addHandler(fh)
+    try:
+        cfg.log_dir.mkdir(parents=True, exist_ok=True)
+        fh = logging.handlers.RotatingFileHandler(cfg.log_dir / "piuma.log", maxBytes=2_000_000,
+                                                  backupCount=3, encoding="utf-8")
+        fh.setFormatter(fmt)
+        root.addHandler(fh)
+    except OSError:
+        pass        # utente senza permessi sul log (es. scansione dal menu di Esplora risorse)
     if sys.stderr is not None:          # assente con pythonw / eseguibile senza console
         sh = logging.StreamHandler()
         sh.setFormatter(fmt)
@@ -288,6 +291,36 @@ def cmd_resume(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_explorer(cfg: Config, args) -> int:
+    from . import explorer
+    if args.eaction == "install":
+        for key in explorer.install():
+            print("  HKCU\\" + key)
+        print(f"Voce '{explorer.LABEL}' aggiunta al tasto destro di Esplora risorse "
+              "(su Windows 11: 'Mostra altre opzioni').")
+    elif args.eaction == "remove":
+        explorer.remove()
+        print(f"Voce '{explorer.LABEL}' tolta dal menu.")
+    else:
+        print("Voce nel menu:", "presente" if explorer.installed() else "assente")
+    return 0
+
+
+def cmd_explorer_scan(cfg: Config, args) -> int:
+    from .explorer import run_menu_scan
+    try:
+        return run_menu_scan(cfg, args.paths, pause=not args.no_pause, use_batch=not args.no_batch)
+    except Exception as exc:     # la finestra non deve chiudersi senza spiegazioni
+        logging.getLogger(__name__).exception("scansione dal menu non riuscita")
+        print(f"\nScansione non riuscita: {exc}")
+        if not args.no_pause:
+            try:
+                input("Premi Invio per chiudere.")
+            except EOFError:
+                pass
+        return 3
+
+
 def cmd_tray(cfg: Config, args) -> int:
     from .tray import run_tray
     return run_tray(cfg)
@@ -348,6 +381,15 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("eaction", choices=["list", "add", "remove"], nargs="?", default="list")
     ex.add_argument("path", nargs="?")
     ex.set_defaults(func=cmd_exclude)
+
+    xp = sub.add_parser("explorer", help="voce 'Scansiona con PiumaAV' nel tasto destro di Esplora risorse")
+    xp.add_argument("eaction", choices=["install", "remove", "status"], nargs="?", default="status")
+    xp.set_defaults(func=cmd_explorer)
+    es = sub.add_parser("explorer-scan", help="scansione avviata dal menu di Esplora risorse (uso interno)")
+    es.add_argument("paths", nargs="+")
+    es.add_argument("--no-batch", action="store_true", help="non raccogliere gli altri elementi selezionati")
+    es.add_argument("--no-pause", action="store_true", help="non attendere Invio alla fine")
+    es.set_defaults(func=cmd_explorer_scan)
 
     q = sub.add_parser("quarantine", help="gestisce la quarantena")
     qs = q.add_subparsers(dest="qaction", required=True)
