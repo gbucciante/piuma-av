@@ -10,10 +10,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import history
 from .config import Config
 from .engine import BaseEngine, ScanResult
 from .notify import notify
 from .quarantine import Quarantine, delete_file
+from .trusted import is_trusted
 
 log = logging.getLogger(__name__)
 
@@ -41,12 +43,34 @@ class Scanner:
         # Non si scansionano mai le cartelle del programma stesso (quarantena, log).
         self._excluded = [os.path.normcase(os.path.abspath(p)) for p in
                           [*cfg.exclude, str(cfg.data_dir)]]
+        self._user_excluded: list[str] = []    # scelte dal menu (exclusions.json), rilette se cambiano
+        self._user_stamp: object = None
+        self._user_checked = 0.0
         self.max_bytes = cfg.engine.max_file_size_mb * 1024 * 1024
 
     # ------------------------------------------------------------ esclusioni
+    def _menu_exclusions(self) -> list[str]:
+        """Esclusioni scelte dal menu: il file si ricontrolla al massimo ogni 2 secondi,
+        cosi' una modifica dal menu vale subito anche per la protezione gia' avviata."""
+        now = time.monotonic()
+        if now - self._user_checked < 2.0 and self._user_stamp is not None:
+            return self._user_excluded
+        self._user_checked = now
+        from .exclusions import exclusions_file, read_exclusions
+        try:
+            st = exclusions_file(self.cfg.data_dir).stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = 0
+        if stamp != self._user_stamp:
+            self._user_stamp = stamp
+            self._user_excluded = [os.path.normcase(os.path.abspath(p))
+                                   for p in read_exclusions(self.cfg.data_dir)] if stamp else []
+        return self._user_excluded
+
     def is_excluded(self, path: str) -> bool:
         norm = os.path.normcase(os.path.abspath(path))
-        for ex in self._excluded:
+        for ex in (*self._excluded, *self._menu_exclusions()):
             if norm == ex or norm.startswith(ex.rstrip("\\/") + os.sep):
                 return True
         return norm.endswith(tuple(self.cfg.exclude_extensions))
@@ -97,6 +121,11 @@ class Scanner:
         if not result.infected:
             return None
         sig = result.signature or "sconosciuta"
+        if is_trusted(self.cfg.data_dir, result.path):
+            log.info("file segnato come sicuro dall'utente, ignorato: %s (%s)", result.path, sig)
+            result.infected = False      # chi stampa i risultati non deve mostrarlo come minaccia
+            result.signature = None
+            return None
         action = self.cfg.action
         if sig.startswith("YARA:") and not self.cfg.engine.yara_quarantine and action != "report":
             action = "report"        # regole euristiche: si avvisa, non si sposta
@@ -104,10 +133,12 @@ class Scanner:
         score = heur_score(sig)
         if score is not None and score < self.cfg.engine.heuristic_quarantine_score and action != "report":
             action = "report"        # PiumaHeur: sotto la soglia alta si avvisa soltanto
+        qid = ""
         with self._lock:
             try:
                 if action == "quarantine":
                     entry = self.quarantine.add(result.path, sig)
+                    qid = entry.id
                     done = f"messo in quarantena (id {entry.id})"
                 elif action == "delete":
                     delete_file(result.path)
@@ -117,6 +148,7 @@ class Scanner:
             except OSError as exc:
                 done = f"azione fallita: {exc}"
         log.warning("MINACCIA [%s] %s -> %s (%s)", source, result.path, sig, done)
+        history.record(self.cfg.data_dir, result.path, sig, source, done, qid)
         if self.cfg.notifications:
             notify("PiumaAV: minaccia rilevata", f"{Path(result.path).name}\n{sig}\n{done}")
         return done

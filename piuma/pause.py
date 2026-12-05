@@ -115,7 +115,7 @@ def describe(state: dict | None) -> str:
     return f"sospesa, si riattiva tra {left // 60} min {left % 60} s"
 
 
-def confirm(message: str) -> bool:
+def confirm(message: str, yes: str = "Sospendi") -> bool:
     """Chiede conferma all'utente (finestra di sistema). Senza interfaccia: True."""
     import sys
     try:
@@ -127,9 +127,9 @@ def confirm(message: str) -> bool:
         if sys.platform == "darwin":
             import subprocess
             esc = message.replace('"', '\\"')
-            r = subprocess.run(["osascript", "-e", f'display dialog "{esc}" buttons {{"Annulla", "Sospendi"}} '
+            r = subprocess.run(["osascript", "-e", f'display dialog "{esc}" buttons {{"Annulla", "{yes}"}} '
                                 f'default button "Annulla" with icon caution'], capture_output=True)
-            return r.returncode == 0 and b"Sospendi" in r.stdout
+            return r.returncode == 0 and yes.encode() in r.stdout
         import shutil
         import subprocess
         if shutil.which("zenity"):

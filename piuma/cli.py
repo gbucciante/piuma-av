@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import logging
 import logging.handlers
+import os
 import sys
 from pathlib import Path
 
@@ -14,14 +15,17 @@ from .config import Config, default_config_path, load_config
 
 
 def setup_logging(cfg: Config, verbose: bool) -> None:
-    cfg.log_dir.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
-    fh = logging.handlers.RotatingFileHandler(cfg.log_dir / "piuma.log", maxBytes=2_000_000,
-                                              backupCount=3, encoding="utf-8")
-    fh.setFormatter(fmt)
-    root.addHandler(fh)
+    try:
+        cfg.log_dir.mkdir(parents=True, exist_ok=True)
+        fh = logging.handlers.RotatingFileHandler(cfg.log_dir / "piuma.log", maxBytes=2_000_000,
+                                                  backupCount=3, encoding="utf-8")
+        fh.setFormatter(fmt)
+        root.addHandler(fh)
+    except OSError:
+        pass        # utente senza permessi sul log (es. scansione dal menu di Esplora risorse)
     if sys.stderr is not None:          # assente con pythonw / eseguibile senza console
         sh = logging.StreamHandler()
         sh.setFormatter(fmt)
@@ -110,7 +114,11 @@ def cmd_quarantine(cfg: Config, args) -> int:
             when = dt.datetime.fromtimestamp(e.quarantined_at).strftime("%Y-%m-%d %H:%M")
             print(f"{e.id}  {when}  {e.signature}\n    {e.original_path}")
     elif args.qaction == "restore":
-        print("Ripristinato in:", q.restore(args.id, args.to))
+        from .quarantine import trust
+        entry = q._get(args.id)
+        dest = q.restore(args.id, args.to)
+        trust(cfg.data_dir, entry.sha256, dest)     # altrimenti il tempo reale lo rimette in quarantena
+        print("Ripristinato in:", dest)
     elif args.qaction == "delete":
         q.delete(args.id)
         print("Eliminato definitivamente.")
@@ -210,6 +218,84 @@ def cmd_firewall(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_exclude(cfg: Config, args) -> int:
+    from . import exclusions as ex
+    if args.eaction in ("add", "remove") and not args.path:
+        print("Indica la cartella o il file.", file=sys.stderr)
+        return 2
+    try:
+        if args.eaction == "add":
+            if not os.path.exists(args.path):
+                print(f"Percorso inesistente: {args.path}", file=sys.stderr)
+                return 2
+            risk = ex.risky_reason(args.path)
+            if risk:
+                print(f"Attenzione: {risk}.")
+            print(("Escluso: " if ex.add_exclusion(cfg.data_dir, args.path) else "Gia' escluso: ") + args.path)
+        elif args.eaction == "remove":
+            ok = ex.remove_exclusion(cfg.data_dir, args.path)
+            print(("Tolto dalle esclusioni: " if ok else "Non era escluso: ") + args.path)
+            return 0 if ok else 1
+        else:
+            mine = ex.read_exclusions(cfg.data_dir)
+            print("Cartelle e file non controllati:" if mine or cfg.exclude else "Nessuna esclusione.")
+            for p in mine:
+                print(f"  {p}")
+            for p in cfg.exclude:
+                print(f"  {p}  (dal file di configurazione)")
+    except PermissionError:
+        print("Servono i privilegi di amministratore per cambiare le esclusioni.")
+        return 3
+    return 0
+
+
+def cmd_trust(cfg: Config, args) -> int:
+    from . import history
+    from . import trusted as tr
+    if args.taction in ("add", "remove") and not args.path:
+        print("Indica il file o la cartella.", file=sys.stderr)
+        return 2
+    try:
+        if args.taction == "add":
+            if not os.path.exists(args.path):
+                print(f"Percorso inesistente: {args.path}", file=sys.stderr)
+                return 2
+            risk = tr.risky_reason(args.path)
+            if risk:
+                print(f"Attenzione: {risk}.")
+            kind, added = tr.mark_safe(cfg.data_dir, args.path)
+            what = "Cartella segnata come sicura (con tutto il contenuto): " if kind == "cartella" \
+                else "File segnato come sicuro: "
+            if added:
+                history.record(cfg.data_dir, os.path.abspath(args.path), "-", "riga di comando",
+                               f"{kind} segnato come sicuro dall'utente")
+            print((what if added else "Era gia' segnato come sicuro: ") + args.path)
+        elif args.taction == "remove":
+            ok = tr.unmark_safe(cfg.data_dir, args.path)
+            print(("Non piu' considerato sicuro: " if ok else "Non era segnato come sicuro: ") + args.path)
+            return 0 if ok else 1
+        else:
+            files = tr.trusted(cfg.data_dir)
+            folders = tr.safe_folders(cfg)
+            if not files and not folders:
+                print("Nessun file o cartella segnato come sicuro.")
+            if files:
+                print("File sicuri (riconosciuti dal contenuto, anche se spostati):")
+                for digest, path in files.items():
+                    print(f"  {path}\n    sha256 {digest}")
+            if folders:
+                print("Cartelle e file sicuri per percorso (non vengono controllati):")
+                for p in tr.read_folders_with_origin(cfg):
+                    print(f"  {p}")
+    except FileNotFoundError:
+        print(f"Percorso inesistente: {args.path}", file=sys.stderr)
+        return 2
+    except PermissionError:
+        print("Servono i privilegi di amministratore per cambiare i file sicuri.")
+        return 3
+    return 0
+
+
 def cmd_mode(cfg: Config, args) -> int:
     from .mode import set_mode
     if not args.mode:
@@ -252,9 +338,60 @@ def cmd_resume(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_explorer(cfg: Config, args) -> int:
+    from . import explorer
+    if args.eaction == "install":
+        for key in explorer.install():
+            print("  HKCU\\" + key)
+        print(f"Voce '{explorer.LABEL}' aggiunta al tasto destro di Esplora risorse "
+              "(su Windows 11: 'Mostra altre opzioni').")
+    elif args.eaction == "remove":
+        explorer.remove()
+        print(f"Voce '{explorer.LABEL}' tolta dal menu.")
+    else:
+        print("Voce nel menu:", "presente" if explorer.installed() else "assente")
+    return 0
+
+
+def cmd_explorer_scan(cfg: Config, args) -> int:
+    from .explorer import run_menu_scan
+    try:
+        return run_menu_scan(cfg, args.paths, pause=not args.no_pause, use_batch=not args.no_batch)
+    except Exception as exc:     # la finestra non deve chiudersi senza spiegazioni
+        logging.getLogger(__name__).exception("scansione dal menu non riuscita")
+        print(f"\nScansione non riuscita: {exc}")
+        if not args.no_pause:
+            try:
+                input("Premi Invio per chiudere.")
+            except EOFError:
+                pass
+        return 3
+
+
+def cmd_explorer_trust(cfg: Config, args) -> int:
+    from .explorer import run_menu_trust
+    try:
+        return run_menu_trust(cfg, args.paths, pause=not args.no_pause, use_batch=not args.no_batch,
+                              confirmed=args.confirmed)
+    except Exception as exc:     # la finestra non deve chiudersi senza spiegazioni
+        logging.getLogger(__name__).exception("segna come sicuro dal menu non riuscito")
+        print(f"\nOperazione non riuscita: {exc}")
+        if not args.no_pause:
+            try:
+                input("Premi Invio per chiudere.")
+            except EOFError:
+                pass
+        return 3
+
+
 def cmd_tray(cfg: Config, args) -> int:
     from .tray import run_tray
     return run_tray(cfg)
+
+
+def cmd_window(cfg: Config, args) -> int:
+    from .statuswin import run_window
+    return run_window(cfg, args.scheda)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -274,6 +411,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("run", help="avvia il servizio (tempo reale + aggiornamenti + pianificazioni)").set_defaults(func=cmd_run)
     sub.add_parser("tray", help="avvia il servizio con icona nell'area di notifica").set_defaults(func=cmd_tray)
+    fi = sub.add_parser("finestra", help="finestra di stato: minacce trovate e quarantena")
+    fi.add_argument("--scheda", choices=["quarantena", "minacce", "sicuri"], default="quarantena")
+    fi.set_defaults(func=cmd_window)
     sub.add_parser("update", help="aggiorna subito le firme").set_defaults(func=cmd_update)
     sub.add_parser("status", help="mostra lo stato").set_defaults(func=cmd_status)
 
@@ -299,6 +439,32 @@ def build_parser() -> argparse.ArgumentParser:
     fw.add_argument("faction", choices=["list", "allow", "reset"], nargs="?", default="list")
     fw.add_argument("path", nargs="?")
     fw.set_defaults(func=cmd_firewall)
+
+    ex = sub.add_parser("exclude", help="cartelle e file da non controllare: list, add, remove")
+    ex.add_argument("eaction", choices=["list", "add", "remove"], nargs="?", default="list")
+    ex.add_argument("path", nargs="?")
+    ex.set_defaults(func=cmd_exclude)
+
+    tp = sub.add_parser("trust", aliases=["sicuri"],
+                        help="file e cartelle sicuri, mai bloccati ne' segnalati: list, add, remove")
+    tp.add_argument("taction", choices=["list", "add", "remove"], nargs="?", default="list")
+    tp.add_argument("path", nargs="?", help="file, cartella o (per remove) impronta sha256")
+    tp.set_defaults(func=cmd_trust)
+
+    xp = sub.add_parser("explorer", help="voci 'Scansiona con PiumaAV' e 'Segna come sicuro' nel tasto destro di Esplora risorse")
+    xp.add_argument("eaction", choices=["install", "remove", "status"], nargs="?", default="status")
+    xp.set_defaults(func=cmd_explorer)
+    es = sub.add_parser("explorer-scan", help="scansione avviata dal menu di Esplora risorse (uso interno)")
+    es.add_argument("paths", nargs="+")
+    es.add_argument("--no-batch", action="store_true", help="non raccogliere gli altri elementi selezionati")
+    es.add_argument("--no-pause", action="store_true", help="non attendere Invio alla fine")
+    es.set_defaults(func=cmd_explorer_scan)
+    et = sub.add_parser("explorer-trust", help="'Segna come sicuro' dal menu di Esplora risorse (uso interno)")
+    et.add_argument("paths", nargs="+")
+    et.add_argument("--no-batch", action="store_true", help="non raccogliere gli altri elementi selezionati")
+    et.add_argument("--no-pause", action="store_true", help="non attendere Invio alla fine")
+    et.add_argument("--confirmed", action="store_true", help="l'utente ha gia' confermato (dopo UAC)")
+    et.set_defaults(func=cmd_explorer_trust)
 
     q = sub.add_parser("quarantine", help="gestisce la quarantena")
     qs = q.add_subparsers(dest="qaction", required=True)

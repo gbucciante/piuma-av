@@ -58,6 +58,7 @@ piuma blocklist update|remove   aggiorna o toglie il blocco dei siti malevoli
 | **Processi in esecuzione** | Ogni 12 ore (e con `piuma scan --processes`) analizza gli eseguibili e le DLL caricate da tutti i processi; termina quelli infetti e isola il file. Su Windows `--memory` analizza anche la memoria. I file di sistema non vengono mai terminati o spostati: solo avviso. |
 | **Modalità leggera** | `piuma mode leggera` o il menu dell'icona: spegne ClamAV (~1–1,5 GB di RAM in meno) e usa motore Defender + hash MalwareBazaar (pochi MB) + YARA. Consigliata su Windows con poca RAM. |
 | **Disattiva protezione** | Dal menu dell'icona: per 15 min, 30 min, 1 ora o fino al riavvio, con conferma; si riattiva da sola. Da terminale: `piuma pause 30m`, `piuma resume`. Solo un amministratore può farlo, quindi un virus senza privilegi non può spegnerla. |
+| **File e cartelle sicuri** | Un file segnato come sicuro non viene più bloccato, messo in quarantena né segnalato da nessun controllo (scansioni, tempo reale, processi, comportamento, firewall). Si riconosce dall'impronta SHA-256: resta sicuro anche se lo sposti o rinomini, ma se il file cambia viene controllato di nuovo. Una **cartella** sicura vale con tutto quello che contiene, anche i file aggiunti dopo (PiumaAV smette di controllarla). Si segna dal menu dell'icona › *File e cartelle sicuri* (*Segna un file come sicuro…*, *Segna una cartella come sicura…*), dalla finestra di stato (scheda *Minacce trovate* › *Segna come sicuro*, oppure *Ripristina e segna come sicuro* in *Quarantena*), dal tasto destro di Esplora risorse (*Segna come sicuro (PiumaAV)*) o da terminale con `piuma trust add <file o cartella>`. Ogni elemento si toglie dallo stesso menu (*Non considerarlo più sicuro*), dalla scheda *File sicuri* o con `piuma trust remove`; `piuma trust list` li elenca. Le cartelle usano le stesse esclusioni di `piuma exclude`. Vale subito, resta dopo il riavvio e avvisa se escludi un disco intero o cartelle a rischio come Download. Da terminale: `piuma exclude list`, `piuma exclude add <percorso>`, `piuma exclude remove <percorso>`. Solo un amministratore può cambiarle, quindi un virus senza privilegi non può escludersi da solo. |
 
 ## Novità della versione 0.6.5
 
@@ -78,6 +79,17 @@ Tutte le scansioni si avviano dal menu dello scudo (tasto destro), senza aprire 
 | Solo segnalazione (casella da spuntare, vale per le scansioni successive) | `--report-only` |
 
 Le scansioni girano in sottofondo: puoi continuare a usare il PC. A fine scansione arriva una notifica con il numero di file analizzati e le eventuali minacce. Mentre è in corso, il menu mostra *Scansione in corso (N file)* e la voce *Interrompi la scansione*; ne gira una alla volta. Con *Solo segnalazione* le minacce vengono solo indicate nella notifica e nel log, senza spostare file né chiudere programmi; la protezione in tempo reale continua invece a funzionare normalmente.
+
+## Finestra di stato: minacce trovate e quarantena
+
+Clic sullo scudo (o menu › *Apri PiumaAV*) apre una finestra con lo stato della protezione e tre schede:
+
+* **Quarantena**: i file isolati con data, nome, minaccia, cartella d'origine e dimensione. Seleziona uno o più file e scegli *Ripristina e segna come sicuro* (torna dov'era) o *Elimina definitivamente*; *Svuota quarantena* li elimina tutti. Ogni azione chiede conferma. Un file ripristinato viene segnato come fidato (per impronta SHA-256, file `fidati.json` nella cartella dati) e non viene più segnalato; se il file cambia, torna a essere controllato.
+* **Minacce trovate**: la cronologia di tutto ciò che PiumaAV ha trovato (tempo reale, scansioni, processi, comportamenti sospetti, ransomware) con l'esito. Doppio clic apre la cartella del file; *Segna come sicuro* evita che quel file venga segnalato di nuovo. Si salvano gli ultimi 1000 eventi in `history.jsonl` nella cartella dati; la cronologia parte da questa versione.
+
+* **File sicuri**: i file e le cartelle segnati come sicuri, con i pulsanti per aggiungerne e per toglierli (*Non considerare più sicuro*).
+
+Dal menu ci si arriva anche con *Quarantena (ripristina o elimina)* e *Minacce trovate*; da terminale con `piuma finestra`.
 
 ## Novità della versione 0.6.3
 
@@ -185,14 +197,28 @@ piuma update                         aggiorna subito le firme
 piuma quarantine list                elenca i file in quarantena
 piuma quarantine restore <id>        ripristina un file (falso positivo)
 piuma quarantine delete <id>         elimina definitivamente
+piuma finestra                       finestra di stato con quarantena e minacce trovate
+piuma trust list|add|remove <perc.>  file e cartelle sicuri (mai bloccati ne' segnalati)
 piuma run                            servizio senza icona (server, Linux)
 piuma tray                           servizio con icona nell'area di notifica
 piuma scan --processes [--memory]    controlla i processi in esecuzione
 piuma mode [leggera|completa]        mostra o cambia la modalita'
 piuma pause 15m|30m|1h|reboot        sospende la protezione (si riattiva da sola)
 piuma resume                         riattiva subito la protezione
+piuma explorer install|remove        voci "Scansiona" e "Segna come sicuro" nel tasto destro (Windows)
 ```
 Codice di uscita di `scan`: `0` nessuna minaccia, `1` minacce trovate, `2`/`3` errore.
+
+**Dal tasto destro (Windows).** L'installazione aggiunge *Scansiona con PiumaAV* al menu
+di file, cartelle, dischi e dello sfondo di una cartella aperta (su Windows 11 si trova in
+*Mostra altre opzioni*, oppure con Maiusc+F10). Si apre una finestra con l'avanzamento e il
+riepilogo; se si selezionano più elementi, una sola finestra li controlla tutti. La
+scansione non chiede i permessi di amministratore: se trova minacce propone di metterle in
+quarantena e solo allora Windows chiede conferma. La voce è per l'utente che ha installato
+PiumaAV; gli altri utenti del PC la aggiungono con `piuma explorer install`.
+Accanto c'è *Segna come sicuro (PiumaAV)*, su file e cartelle: mostra cosa verrà
+segnato, chiede conferma e poi la conferma di Windows (l'elenco dei file sicuri è
+modificabile solo dagli amministratori).
 
 ## Configurazione
 

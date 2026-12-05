@@ -113,3 +113,10 @@ def delete_file(path: str) -> None:
         shutil.rmtree(p)
     else:
         _force_remove(p)
+
+
+# ------------------------------------------------------------ file fidati
+# Un file ripristinato dalla quarantena viene segnato come sicuro (per hash):
+# altrimenti la protezione in tempo reale lo rimetterebbe subito in quarantena.
+# L'elenco vive in trusted.py; qui restano i nomi usati altrove.
+from .trusted import TRUSTED_FILE, is_trusted, sha256_file, trust, trusted  # noqa: E402,F401

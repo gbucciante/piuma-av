@@ -79,31 +79,31 @@ if ($f.ShowDialog($owner) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding
 """
 
 
-def pick_folder() -> str | None:
+def pick_folder(title: str = "PiumaAV - scegli la cartella da scansionare") -> str | None:
     """Finestra di scelta della cartella. None se l'utente annulla."""
     try:
         if IS_WINDOWS:
-            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", _PS_PICK],
+            script = _PS_PICK.replace("PiumaAV - scegli la cartella da scansionare", title.replace("'", "''"))
+            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script],
                                capture_output=True, creationflags=0x08000000, timeout=3600)
             path = r.stdout.decode("utf-8", "replace").strip()
         elif IS_MAC:
-            r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt '
-                                '"PiumaAV - scegli la cartella da scansionare")'],
+            r = subprocess.run(["osascript", "-e", f'POSIX path of (choose folder with prompt "{title}")'],
                                capture_output=True, text=True, timeout=3600)
             path = r.stdout.strip()
         else:
-            path = _pick_folder_linux()
+            path = _pick_folder_linux(title)
     except (OSError, subprocess.SubprocessError) as exc:
         log.warning("scelta della cartella non riuscita: %s", exc)
         return None
     return path if path and os.path.isdir(path) else None
 
 
-def _pick_folder_linux() -> str:
+def _pick_folder_linux(title: str) -> str:
     import shutil
     if shutil.which("zenity"):
         r = subprocess.run(["zenity", "--file-selection", "--directory",
-                            "--title=PiumaAV - scegli la cartella da scansionare"],
+                            f"--title={title}"],
                            capture_output=True, text=True, timeout=3600)
         return r.stdout.strip()
     import tkinter
@@ -111,7 +111,7 @@ def _pick_folder_linux() -> str:
     root = tkinter.Tk()
     root.withdraw()
     try:
-        return filedialog.askdirectory(title="PiumaAV - scegli la cartella da scansionare") or ""
+        return filedialog.askdirectory(title=title) or ""
     finally:
         root.destroy()
 

@@ -183,6 +183,21 @@ def run_tray(cfg: Config) -> int:
     def is_paused_item(item):
         return pz.is_paused(cfg.data_dir)
 
+    window: list = []
+
+    def open_window(tab):
+        def action(icon=None, item=None):
+            from .statuswin import launch
+            if window and window[0].poll() is None:
+                notify("PiumaAV", "La finestra di stato e' gia' aperta (controlla la barra delle applicazioni).")
+                return
+            try:
+                window[:] = [launch(tab)]
+            except OSError:
+                log.exception("finestra di stato non avviata")
+                _open(cfg.quarantine_dir)
+        return action
+
     def quit_(icon, item):
         svc.shutdown()
         icon.stop()
@@ -205,6 +220,80 @@ def run_tray(cfg: Config) -> int:
         for p in blocked[-15:]:
             yield pystray.MenuItem(f"Consenti {os.path.basename(p)}", allow(p))
 
+    from . import exclusions as ex
+
+    from . import history
+    from . import trusted as tr
+
+    def safe_pick(kind):
+        def action(icon, item):
+            def run():
+                if kind == "folder":
+                    path = pick_folder("PiumaAV - scegli la cartella da segnare come sicura")
+                else:
+                    path = ex.pick_file("PiumaAV - scegli il file da segnare come sicuro")
+                if not path:
+                    return
+                if kind == "folder":
+                    msg = (f"Segnare come sicura questa cartella con tutto il suo contenuto?\n{path}\n\n"
+                           "PiumaAV smettera' di controllarla: eventuali virus li' dentro non verranno trovati.")
+                else:
+                    msg = (f"Segnare come sicuro questo file?\n{path}\n\n"
+                           "PiumaAV non lo blocchera' ne' segnalera' piu', anche se viene spostato. "
+                           "Se il file cambia verra' controllato di nuovo. Continuare?")
+                risk = tr.risky_reason(path)
+                if risk:
+                    msg = f"ATTENZIONE: {risk}.\n\n" + msg
+                if not pz.confirm(msg, yes="Segna come sicuro"):
+                    return
+                try:
+                    what, added = tr.mark_safe(cfg.data_dir, path)
+                except OSError as exc:
+                    log.error("file sicuro non salvato: %s", exc)
+                    notify("PiumaAV", "Non salvato: servono i permessi di amministratore")
+                    return
+                if added:
+                    history.record(cfg.data_dir, path, "-", "menu dell'icona",
+                                   f"{what} segnato come sicuro dall'utente")
+                notify("PiumaAV", (f"Segnato come sicuro: {path}" if added
+                                   else f"Era gia' segnato come sicuro: {path}"))
+                icon.update_menu()
+            threading.Thread(target=run, daemon=True).start()
+        return action
+
+    def safe_items():
+        yield pystray.MenuItem("Segna un file come sicuro...", safe_pick("file"))
+        yield pystray.MenuItem("Segna una cartella come sicura (con tutto il contenuto)...", safe_pick("folder"))
+        yield pystray.MenuItem("Apri l'elenco nella finestra...", open_window("sicuri"))
+        yield pystray.Menu.SEPARATOR
+        files = tr.trusted(cfg.data_dir)
+        folders = ex.read_exclusions(cfg.data_dir)
+        if not files and not folders and not cfg.exclude:
+            yield pystray.MenuItem("Nessun file o cartella segnato come sicuro", None, enabled=False)
+
+        def remove(key, folder):
+            def _do(icon, item):
+                try:
+                    if folder:
+                        ex.remove_exclusion(cfg.data_dir, key)
+                    else:
+                        tr.untrust(cfg.data_dir, key)
+                except OSError as exc:
+                    log.error("file sicuro non tolto: %s", exc)
+                    notify("PiumaAV", "Non tolto: servono i permessi di amministratore")
+                    return
+                notify("PiumaAV", "Verra' di nuovo controllato")
+                icon.update_menu()
+            return _do
+        for p in folders[-20:]:
+            yield pystray.MenuItem(f"Cartella: {p}" if os.path.isdir(p) else p, pystray.Menu(
+                pystray.MenuItem("Non considerarla piu' sicura (torna a controllarla)", remove(p, True))))
+        for digest, p in list(files.items())[-20:]:
+            yield pystray.MenuItem(f"File: {os.path.basename(p)}  ({os.path.dirname(p)})", pystray.Menu(
+                pystray.MenuItem("Non considerarlo piu' sicuro (torna a controllarlo)", remove(digest, False))))
+        for p in cfg.exclude:
+            yield pystray.MenuItem(f"{p} (dal file di configurazione)", None, enabled=False)
+
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: f"PiumaAV versione {__version__}"
                          + (f" (aggiornato il {format_when(program_updated(cfg))})" if program_updated(cfg) else ""),
@@ -213,6 +302,7 @@ def run_tray(cfg: Config) -> int:
                          + (" - non aggiornate da oltre 2 giorni!" if is_stale(cfg) else ""),
                          None, enabled=False),
         pystray.MenuItem(lambda item: "Protezione " + pz.describe(pz.status(cfg.data_dir)), None, enabled=False),
+        pystray.MenuItem("Apri PiumaAV (minacce e quarantena)", open_window("quarantena"), default=True),
         pystray.MenuItem("Disattiva protezione", pystray.Menu(
             pystray.MenuItem("Per 15 minuti", pause_for("per 15 minuti", 15 * 60)),
             pystray.MenuItem("Per 30 minuti", pause_for("per 30 minuti", 30 * 60)),
@@ -249,9 +339,11 @@ def run_tray(cfg: Config) -> int:
                              for h in INTERVAL_CHOICES])),
         pystray.MenuItem("Modalita' leggera (senza ClamAV, ~1 GB RAM in meno)", toggle_mode,
                          checked=lambda item: cfg.mode == "leggera"),
+        pystray.MenuItem("File e cartelle sicuri (mai bloccati)", pystray.Menu(safe_items)),
         pystray.MenuItem("Programmi bloccati da Internet", pystray.Menu(firewall_items),
                          visible=lambda item: IS_WINDOWS and cfg.protection.network_guard),
-        pystray.MenuItem("Apri quarantena", lambda i, it: _open(cfg.quarantine_dir)),
+        pystray.MenuItem("Quarantena (ripristina o elimina)", open_window("quarantena")),
+        pystray.MenuItem("Minacce trovate", open_window("minacce")),
         pystray.MenuItem("Apri log", lambda i, it: _open(cfg.log_dir / "piuma.log")),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Esci", quit_),
