@@ -102,6 +102,46 @@ def run_tray(cfg: Config) -> int:
             notify("PiumaAV", "Aggiornamento non riuscito (vedi log). Ultimo riuscito: "
                               + format_when(last_update(cfg)))
 
+    from . import selfupdate as su
+
+    def check_program_now():
+        try:
+            rel = su.check(cfg)
+        except su.UpdateError as exc:
+            notify("PiumaAV", f"Controllo delle nuove versioni non riuscito: {exc}")
+            return
+        if rel:
+            notify("PiumaAV: nuova versione disponibile",
+                   f"E' uscita la versione {rel.version}. Scegli \"Installa PiumaAV {rel.version}\" dal menu.")
+        else:
+            notify("PiumaAV", f"Hai gia' l'ultima versione ({__version__}).")
+        if icon_ref:
+            refresh(icon_ref[0])
+
+    def install_new_version():
+        rel = su.available(cfg)
+        if not rel:
+            return
+        if not IS_WINDOWS or not rel.has_installer:
+            su.open_page(rel.page)          # niente installer allegato: si apre la pagina della release
+            return
+        notify("PiumaAV", f"Download di PiumaAV {rel.version} e verifica in corso...")
+        try:
+            path, note = su.download_installer(cfg, rel)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("installer non usato: %s", exc)
+            notify("PiumaAV: aggiornamento annullato", f"{exc}")
+            return
+        notify("PiumaAV", f"Installer verificato: {note}. Conferma la richiesta di Windows per installare.")
+        try:
+            su.launch_installer(path)
+        except OSError as exc:
+            notify("PiumaAV", f"Impossibile avviare l'installer: {exc}")
+
+    def new_version_label(item):
+        rel = su.available(cfg)
+        return f"Installa PiumaAV {rel.version} (nuova versione)" if rel else ""
+
     def toggle_mode(icon, item):
         from .mode import set_mode
         new = "completa" if cfg.mode == "leggera" else "leggera"
@@ -136,7 +176,9 @@ def run_tray(cfg: Config) -> int:
         # suggerimento al passaggio del mouse (Windows lo tronca a 127 caratteri)
         extra = f"\n{scans.status_text()}" if scans.running else ""
         old = " (vecchie di oltre 2 giorni)" if is_stale(cfg) else ""
-        return (f"PiumaAV {__version__} - {stato}\n"
+        rel = su.available(cfg)
+        new = f"\nNuova versione {rel.version} disponibile" if rel else ""
+        return (f"PiumaAV {__version__} - {stato}{new}\n"
                 f"Firme aggiornate: {format_when(last_update(cfg))}{old}{extra}")[:127]
 
     def _color():
@@ -167,7 +209,8 @@ def run_tray(cfg: Config) -> int:
         last = None
         drives = None
         while not svc.stop_event.wait(5):      # aggiorna icona: fine pausa, firme vecchie/aggiornate
-            now = (pz.is_paused(cfg.data_dir), is_stale(cfg))
+            rel = su.available(cfg)
+            now = (pz.is_paused(cfg.data_dir), is_stale(cfg), rel.version if rel else None)
             if now != last:
                 refresh(icon)
                 last = now
@@ -298,6 +341,11 @@ def run_tray(cfg: Config) -> int:
         pystray.MenuItem(lambda item: f"PiumaAV versione {__version__}"
                          + (f" (aggiornato il {format_when(program_updated(cfg))})" if program_updated(cfg) else ""),
                          None, enabled=False),
+        pystray.MenuItem(new_version_label, bg(install_new_version),
+                         visible=lambda item: su.available(cfg) is not None),
+        pystray.MenuItem(lambda item: "Novita' della versione " + (su.available(cfg) or su.Release("")).version,
+                         lambda i, it: su.open_page((su.available(cfg) or su.Release("")).page),
+                         visible=lambda item: su.available(cfg) is not None),
         pystray.MenuItem(lambda item: "Firme aggiornate: " + format_when(last_update(cfg))
                          + (" - non aggiornate da oltre 2 giorni!" if is_stale(cfg) else ""),
                          None, enabled=False),
@@ -332,6 +380,7 @@ def run_tray(cfg: Config) -> int:
                              checked=lambda item: scans.report_only),
         ), enabled=not_running),
         pystray.MenuItem("Aggiorna firme ora", bg(update_now)),
+        pystray.MenuItem("Cerca una nuova versione di PiumaAV", bg(check_program_now)),
         pystray.MenuItem(lambda item: "Aggiornamento automatico: " + describe_interval(cfg.update.interval_hours),
                          pystray.Menu(*[
                              pystray.MenuItem(interval_label(h), interval_action(h), radio=True,

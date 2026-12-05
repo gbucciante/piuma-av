@@ -139,6 +139,19 @@ class Service:
             self.cfg.update.interval_hours = hours
         return self.cfg.update.interval_hours
 
+    def _check_program(self) -> None:
+        """Una volta al giorno: c'e' una nuova versione di PiumaAV? Avvisa una sola volta, non installa."""
+        from . import selfupdate
+        try:
+            rel, tell = selfupdate.check_if_due(self.cfg)
+        except Exception:  # noqa: BLE001 - mai fermare il servizio per questo
+            log.debug("controllo nuove versioni fallito", exc_info=True)
+            return
+        if rel and tell and self.cfg.notifications:
+            notify("PiumaAV: nuova versione disponibile",
+                   f"E' uscita la versione {rel.version}. Per installarla apri il menu dello scudo "
+                   f"e scegli \"Installa PiumaAV {rel.version}\".")
+
     def _scheduler(self) -> None:
         while not self.stop_event.is_set():
             self._maybe_upgrade_engine()
@@ -155,6 +168,7 @@ class Service:
                 else:
                     # riprova tra 30 minuti invece di aspettare l'intervallo intero
                     self.state.data["update"] = time.time() - self.cfg.update.interval_hours * 3600 + 1800
+            self._check_program()
             paused = pause_mod.is_paused(self.cfg.data_dir)
             if not paused and self.cfg.processes.enabled and self._due("processes", self.cfg.processes.interval_hours):
                 try:

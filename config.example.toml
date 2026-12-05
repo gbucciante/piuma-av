@@ -54,6 +54,12 @@ enabled = true
 interval_hours = 4
 # percorso di freshclam.conf (lo imposta l'installer, se serve)
 # freshclam_config = ""
+# Controlla una volta al giorno se esiste una nuova versione di PiumaAV e avvisa
+# (non installa mai nulla senza un clic). L'installer scaricato viene verificato
+# con l'impronta SHA-256 pubblicata su GitHub e, su Windows, con la firma digitale.
+check_program = true
+# true = rifiuta gli installer senza firma digitale (quando le release saranno firmate)
+require_signature = false
 
 [feeds]
 # Firme aggiuntive gratuite, aggiornate insieme a quelle ufficiali

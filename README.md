@@ -60,6 +60,19 @@ piuma blocklist update|remove   aggiorna o toglie il blocco dei siti malevoli
 | **Disattiva protezione** | Dal menu dell'icona: per 15 min, 30 min, 1 ora o fino al riavvio, con conferma; si riattiva da sola. Da terminale: `piuma pause 30m`, `piuma resume`. Solo un amministratore può farlo, quindi un virus senza privilegi non può spegnerla. |
 | **File e cartelle sicuri** | Un file segnato come sicuro non viene più bloccato, messo in quarantena né segnalato da nessun controllo (scansioni, tempo reale, processi, comportamento, firewall). Si riconosce dall'impronta SHA-256: resta sicuro anche se lo sposti o rinomini, ma se il file cambia viene controllato di nuovo. Una **cartella** sicura vale con tutto quello che contiene, anche i file aggiunti dopo (PiumaAV smette di controllarla). Si segna dal menu dell'icona › *File e cartelle sicuri* (*Segna un file come sicuro…*, *Segna una cartella come sicura…*), dalla finestra di stato (scheda *Minacce trovate* › *Segna come sicuro*, oppure *Ripristina e segna come sicuro* in *Quarantena*), dal tasto destro di Esplora risorse (*Segna come sicuro (PiumaAV)*) o da terminale con `piuma trust add <file o cartella>`. Ogni elemento si toglie dallo stesso menu (*Non considerarlo più sicuro*), dalla scheda *File sicuri* o con `piuma trust remove`; `piuma trust list` li elenca. Le cartelle usano le stesse esclusioni di `piuma exclude`. Vale subito, resta dopo il riavvio e avvisa se escludi un disco intero o cartelle a rischio come Download. Da terminale: `piuma exclude list`, `piuma exclude add <percorso>`, `piuma exclude remove <percorso>`. Solo un amministratore può cambiarle, quindi un virus senza privilegi non può escludersi da solo. |
 
+## Novità della versione 0.6.6
+
+**Avviso quando esce una nuova versione di PiumaAV** (il programma, oltre alle firme).
+
+* Una volta al giorno PiumaAV legge su GitHub l'ultima versione pubblicata. Se è più recente di quella installata arriva **una sola notifica** e nel menu dello scudo compaiono *Installa PiumaAV X.Y.Z (nuova versione)* e *Novità della versione X.Y.Z* (apre la pagina della release). Anche il suggerimento al passaggio del mouse lo segnala. Per controllare subito: menu › *Cerca una nuova versione di PiumaAV*.
+* **Non installa mai nulla da solo.** Solo quando scegli *Installa…* scarica l'installer `PiumaAV-X.Y.Z-Setup.exe` e, prima di aprirlo, lo verifica:
+  1. l'impronta **SHA-256** deve coincidere con quella che GitHub calcola per ogni file della release e con il file `.sha256` pubblicato insieme (se le due impronte pubblicate non coincidono, o non ce n'è nessuna, il download viene rifiutato);
+  2. la **firma digitale** di Windows (Authenticode) non deve essere alterata. Finché le release non sono firmate con SignPath, un installer senza firma è accettato con un avviso; con `require_signature = true` nella sezione `[update]` della configurazione viene rifiutato.
+
+  Se una verifica fallisce il file viene cancellato e arriva una notifica *Aggiornamento annullato*. Se è tutto a posto l'installer si apre normalmente: Windows chiede la conferma dell'amministratore e vedi tutti i passaggi.
+* Da terminale: `piuma version` (versione installata ed eventuale novità), `piuma version --check` (controlla subito), `piuma version --install` (scarica, verifica e avvia l'installer). `piuma status` mostra la riga *Nuova versione* quando ce n'è una.
+* Si disattiva con `check_program = false` nella sezione `[update]`. Viene contattato solo GitHub (`api.github.com` per il controllo, `github.com` e i suoi server di download per l'installer), senza inviare dati personali.
+
 ## Novità della versione 0.6.5
 
 * **Intervallo di aggiornamento dal menu.** Menu dello scudo (tasto destro) › *Aggiornamento automatico: ogni 4 ore* › scegli ogni 1, 2, 4 (consigliato), 8, 12 o 24 ore. La scelta vale subito, senza riavviare, e resta salvata anche dopo il riavvio del PC (file `update_interval.json` nella cartella dati; prevale su `interval_hours` del file di configurazione). Il valore predefinito resta 4 ore.
@@ -194,6 +207,8 @@ piuma scan D:\ E:\                   scansiona interi dischi
 piuma scan --quick                   scansione rapida delle cartelle a rischio
 piuma scan --report-only D:\         segnala soltanto, senza spostare nulla
 piuma update                         aggiorna subito le firme
+piuma version --check                controlla se c'e' una nuova versione di PiumaAV
+piuma version --install              scarica, verifica (SHA-256 e firma) e avvia il nuovo installer
 piuma quarantine list                elenca i file in quarantena
 piuma quarantine restore <id>        ripristina un file (falso positivo)
 piuma quarantine delete <id>         elimina definitivamente
