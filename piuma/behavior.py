@@ -215,6 +215,9 @@ class BehaviorMonitor:
         action = "processo TERMINATO" if killed else "processo lasciato in esecuzione"
         log.warning("COMPORTAMENTO SOSPETTO [%s] %s: %s (PID %d, avviato da %s) -> %s | %s",
                     rule.severity, rule.id, name, pid, parent or "?", action, cmd[:400])
+        from . import history
+        history.record(self.cfg.data_dir, cmd[:400] or name, f"Comportamento sospetto: {rule.description}",
+                       "controllo comportamento", action)
         if self.cfg.notifications:
             notify(f"PiumaAV: comportamento sospetto ({rule.severity})",
                    f"{rule.description}\n{name} (avviato da {parent or '?'}) - {action}")

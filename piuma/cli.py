@@ -111,7 +111,11 @@ def cmd_quarantine(cfg: Config, args) -> int:
             when = dt.datetime.fromtimestamp(e.quarantined_at).strftime("%Y-%m-%d %H:%M")
             print(f"{e.id}  {when}  {e.signature}\n    {e.original_path}")
     elif args.qaction == "restore":
-        print("Ripristinato in:", q.restore(args.id, args.to))
+        from .quarantine import trust
+        entry = q._get(args.id)
+        dest = q.restore(args.id, args.to)
+        trust(cfg.data_dir, entry.sha256, dest)     # altrimenti il tempo reale lo rimette in quarantena
+        print("Ripristinato in:", dest)
     elif args.qaction == "delete":
         q.delete(args.id)
         print("Eliminato definitivamente.")
@@ -289,6 +293,11 @@ def cmd_tray(cfg: Config, args) -> int:
     return run_tray(cfg)
 
 
+def cmd_window(cfg: Config, args) -> int:
+    from .statuswin import run_window
+    return run_window(cfg, args.scheda)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="piuma", description=f"{APP_NAME} - antivirus leggero basato su ClamAV")
     p.add_argument("--config", type=Path, help="file di configurazione TOML")
@@ -306,6 +315,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("run", help="avvia il servizio (tempo reale + aggiornamenti + pianificazioni)").set_defaults(func=cmd_run)
     sub.add_parser("tray", help="avvia il servizio con icona nell'area di notifica").set_defaults(func=cmd_tray)
+    fi = sub.add_parser("finestra", help="finestra di stato: minacce trovate e quarantena")
+    fi.add_argument("--scheda", choices=["quarantena", "minacce"], default="quarantena")
+    fi.set_defaults(func=cmd_window)
     sub.add_parser("update", help="aggiorna subito le firme").set_defaults(func=cmd_update)
     sub.add_parser("status", help="mostra lo stato").set_defaults(func=cmd_status)
 

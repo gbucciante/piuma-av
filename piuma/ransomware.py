@@ -148,6 +148,9 @@ class RansomwareGuard:
         from .notify import notify
         procs = top_writers() if IS_WINDOWS else ""
         log.critical("POSSIBILE RANSOMWARE: %s. File: %s. %s", reason, ", ".join(paths[:20]), procs)
+        from . import history
+        history.record(self.cfg.data_dir, paths[0] if paths else "", f"Possibile ransomware: {reason}",
+                       "protezione ransomware", procs or "segnalato")
         notify("PiumaAV: POSSIBILE RANSOMWARE IN AZIONE",
                f"{reason}.\nScollega la rete o spegni il PC subito. {procs}"[:250])
 
