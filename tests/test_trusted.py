@@ -128,7 +128,7 @@ def test_behavior_ignores_trusted_program(cfg, virus):
 
 def test_netguard_does_not_block_trusted(cfg, virus, monkeypatch):
     ng = NetGuard(cfg, runner=lambda cmd: None)
-    monkeypatch.setattr("piuma.netguard.user_writable_roots", lambda: [str(virus.parent)])
+    monkeypatch.setattr("piuma.netguard.user_writable_roots", lambda: [os.path.normcase(str(virus.parent))])
     monkeypatch.setattr(ng, "signed", lambda exe: False)
     assert ng.should_block(str(virus))
     tr.trust_file(cfg.data_dir, str(virus))
